@@ -23,10 +23,6 @@ try:
         subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"],
                        stdout=log, stderr=subprocess.STDOUT, timeout=360, check=True)
         print(f"Simulator ready after {time.monotonic() - started:.1f} seconds.", flush=True)
-        subprocess.run(["xcrun", "simctl", "status_bar", udid, "override", "--time", "9:41",
-                        "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
-                        "--batteryState", "charged", "--batteryLevel", "100"],
-                       stdout=log, stderr=subprocess.STDOUT, timeout=15)
 except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
     print(f"Simulator preparation failed: {error}", file=sys.stderr, flush=True)
     print("\n".join(log_path.read_text(errors="replace").splitlines()[-60:]), file=sys.stderr)
