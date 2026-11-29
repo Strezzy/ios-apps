@@ -2,9 +2,9 @@
 """Require real passing native tests and native interface captures before review."""
 import hashlib
 import json
-import struct
 import subprocess
 from pathlib import Path
+from png_metadata import png_dimensions
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "Build"
@@ -19,10 +19,10 @@ for path in sorted((BUILD / "Screenshots").rglob("*.png")):
     data = path.read_bytes()
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         continue
-    width, height = struct.unpack(">II", data[16:24])
-    if width < 600 or height < 600:
+    dimensions = png_dimensions(data)
+    if dimensions["width"] < 600 or dimensions["height"] < 600:
         continue
-    screenshots.append({"path": path.relative_to(BUILD).as_posix(), "width": width, "height": height,
+    screenshots.append({"path": path.relative_to(BUILD).as_posix(), **dimensions,
                         "sha256": hashlib.sha256(data).hexdigest()})
 if not any(p["height"] > p["width"] for p in screenshots):
     raise SystemExit("No native portrait screenshot was exported from XCTest attachments")

@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from png_metadata import png_dimensions
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "Strezzy/ios-apps"
@@ -89,7 +90,10 @@ def main():
         require(relative in known_captures and ".." not in Path(relative).parts, "Screenshot is not part of native validation")
         expected = known_captures[relative]
         require(digest(package_dir / relative) == capture.get("sha256") == expected["sha256"], "Reviewed screenshot bytes changed")
-        orientations.add("portrait" if expected["height"] > expected["width"] else "landscape")
+        dimensions = png_dimensions((package_dir / relative).read_bytes())
+        require(all(expected.get(key) == value for key, value in dimensions.items()),
+                "Screenshot metadata differs from native validation")
+        orientations.add("portrait" if dimensions["height"] > dimensions["width"] else "landscape")
     require(orientations == {"portrait", "landscape"}, "Both native orientations need review")
     for line in (package_dir / "SHA256SUMS.txt").read_text().splitlines():
         expected, filename = line.split(None, 1)
