@@ -1,0 +1,63 @@
+name: Build and check Drift
+
+on:
+  push:
+    branches: [main, 'drift/**']
+    paths: ['Drift/**', '.github/workflows/drift.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drift-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Native iPhone build and simulator checks
+    runs-on: macos-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: Drift
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select verified Xcode toolchain
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.2'
+      - name: Prepare project generator
+        run: command -v xcodegen || brew install xcodegen
+      - name: Validate build scripts
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+          python3 -m py_compile scripts/*.py
+      - name: Build and inspect the unsigned arm64 IPA
+        run: bash scripts/build.sh
+      - name: Run native tests and capture portrait and landscape
+        timeout-minutes: 18
+        run: bash scripts/check.sh
+      - name: Upload exact package and check evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Drift-Build-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            Drift/Build/*.ipa
+            Drift/Build/*.zip
+            Drift/Build/*.json
+            Drift/Build/*.txt
+            Drift/Build/*.log
+            Drift/Build/*.png
+            Drift/Build/Screenshots
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Upload native XCTest result bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Drift-XCTest-${{ github.run_number }}-${{ github.run_attempt }}
+          path: Drift/Build/Tests.xcresult
+          if-no-files-found: ignore
+          retention-days: 14

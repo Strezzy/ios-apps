@@ -1,0 +1,122 @@
+import XCTest
+
+final class DriftUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app = XCUIApplication()
+    }
+
+    override func tearDownWithError() throws {
+        app?.terminate()
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    private var photo: XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "drift.photo").firstMatch
+    }
+
+    private var refresh: XCUIElement { app.buttons["drift.refresh"] }
+    private var save: XCUIElement { app.buttons["drift.save"] }
+
+    private func launch(_ arguments: [String] = []) {
+        app.launchArguments = ["-drift-ui-testing", "-drift-reset-preferences"] + arguments
+        app.launch()
+    }
+
+    private func waitForPhoto(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(photo.waitForExistence(timeout: 10), "Fixture image never appeared", file: file, line: line)
+        XCTAssertTrue(refresh.waitForExistence(timeout: 5), file: file, line: line)
+        let ready = NSPredicate(format: "enabled == true")
+        expectation(for: ready, evaluatedWith: refresh)
+        waitForExpectations(timeout: 5)
+    }
+
+    private func attach(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testPortraitLandscapeAndOriginalSaveFeedback() {
+        launch()
+        waitForPhoto()
+        XCTAssertTrue(save.exists)
+        XCTAssertTrue(save.isEnabled)
+        XCTAssertLessThan(save.frame.midX, refresh.frame.midX)
+        XCTAssertGreaterThanOrEqual(save.frame.width, 44)
+        XCTAssertGreaterThan(refresh.frame.width, save.frame.width)
+        attach("Drift-Home-Portrait")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(refresh.isHittable)
+        XCTAssertTrue(save.isHittable)
+        attach("Drift-Home-Landscape")
+
+        XCUIDevice.shared.orientation = .portrait
+        save.tap()
+        let saved = NSPredicate(format: "value == %@", "Saved")
+        expectation(for: saved, evaluatedWith: save)
+        waitForExpectations(timeout: 5)
+        XCTAssertFalse(save.isEnabled, "Duplicate saves should be prevented for the current image")
+        attach("Drift-Saved-Portrait")
+    }
+
+    func testRefreshAndPreviousGesture() {
+        launch()
+        waitForPhoto()
+        let first = photo.value as? String ?? ""
+        XCTAssertFalse(first.isEmpty)
+        refresh.tap()
+        let different = NSPredicate { [weak self] _, _ in
+            guard let value = self?.photo.value as? String else { return false }
+            return !value.isEmpty && value != first
+        }
+        expectation(for: different, evaluatedWith: photo)
+        waitForExpectations(timeout: 5)
+        photo.swipeRight()
+        let restored = NSPredicate(format: "value == %@", first)
+        expectation(for: restored, evaluatedWith: photo)
+        waitForExpectations(timeout: 5)
+    }
+
+    func testOptionsAndReducedEffectsPersist() {
+        launch()
+        waitForPhoto()
+        refresh.press(forDuration: 1)
+        let options = app.buttons["drift.options"]
+        XCTAssertTrue(options.waitForExistence(timeout: 3))
+        options.tap()
+        let effects = app.switches["drift.effects"]
+        XCTAssertTrue(effects.waitForExistence(timeout: 3))
+        let initial = effects.value as? String
+        effects.tap()
+        let changed = effects.value as? String
+        XCTAssertNotEqual(initial, changed)
+        app.buttons["drift.done"].tap()
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "-drift-reset-preferences" }
+        app.launch()
+        waitForPhoto()
+        refresh.press(forDuration: 1)
+        app.buttons["drift.options"].tap()
+        XCTAssertTrue(effects.waitForExistence(timeout: 3))
+        XCTAssertEqual(effects.value as? String, changed)
+        // Leave the fixture's preferences as they were for subsequent checks.
+        effects.tap()
+    }
+
+    func testOfflineFailureCanRetry() {
+        launch(["-drift-ui-offline"])
+        let notice = app.descendants(matching: .any).matching(identifier: "drift.notice").firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 8))
+        XCTAssertFalse(save.isEnabled)
+        attach("Drift-Offline-Portrait")
+        refresh.tap()
+        waitForPhoto()
+        XCTAssertTrue(save.isEnabled)
+    }
+}

@@ -1,0 +1,6 @@
+Build/
+Drift.xcodeproj/
+*.xcuserstate
+xcuserdata/
+__pycache__/
+Resources/Info.plist

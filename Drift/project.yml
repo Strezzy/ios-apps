@@ -1,0 +1,97 @@
+name: Drift
+options:
+  bundleIdPrefix: com.strezzy
+  deploymentTarget:
+    iOS: '26.0'
+  xcodeVersion: '26.2'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: '1.0.0'
+    CURRENT_PROJECT_VERSION: '1'
+    TARGETED_DEVICE_FAMILY: '1,2'
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    ENABLE_APP_INTENTS_METADATA_EXTRACTION: NO
+    DEVELOPMENT_TEAM: ''
+targets:
+  Drift:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Core
+      - Views
+      - Rendering
+      - path: Resources
+        excludes: ['Info.plist']
+    info:
+      path: Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Drift
+        CFBundleName: Drift
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        NSPhotoLibraryAddUsageDescription: Save this image to Photos at its full available resolution.
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSupportsIndirectInputEvents: true
+        CADisableMinimumFrameDurationOnPhone: true
+        UIFileSharingEnabled: false
+        LSSupportsOpeningDocumentsInPlace: false
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.strezzy.drift
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_TESTABILITY: YES
+        MTL_FAST_MATH: YES
+        SUPPORTS_MACCATALYST: NO
+  DriftTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/Unit]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.strezzy.drift.tests
+    dependencies:
+      - target: Drift
+  DriftUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/UI]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.strezzy.drift.uitests
+        TEST_TARGET_NAME: Drift
+    dependencies:
+      - target: Drift
+schemes:
+  Drift:
+    build:
+      targets:
+        Drift: all
+    test:
+      gatherCoverageData: false
+      targets:
+        - name: DriftTests
+          parallelizable: false
+        - name: DriftUITests
+          parallelizable: false
