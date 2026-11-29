@@ -18,6 +18,7 @@ I'm Strezzy. These are passion projects I build for myself and share here for fr
 | <img src="https://raw.githubusercontent.com/Strezzy/ios-apps/main/assets/Loop.png" width="44" alt=""/> **Loop** — Offline video effects, GIFs and loops | 2.0.0 (9) | [Download IPA](https://github.com/Strezzy/ios-apps/releases/download/loop-2.0.0-build9/Loop.ipa) | iOS 26.0+ |
 | <img src="https://raw.githubusercontent.com/Strezzy/ios-apps/main/assets/Orbit.png" width="44" alt=""/> **Orbit** — Spatial videos, with a little more depth | 1.0 (1) | [Download IPA](https://github.com/Strezzy/ios-apps/releases/download/orbit-1.0-build1/Orbit.ipa) | iOS 26.0+ |
 | <img src="https://raw.githubusercontent.com/Strezzy/ios-apps/main/assets/Glint.png" width="44" alt=""/> **Glint** — Highest-quality video downloader | 0.1.0 (9.1) | [Download IPA](https://github.com/Strezzy/ios-apps/releases/download/glint-0.1.0-build9.1/Glint-LiveContainer.ipa) | iOS 17.0+ |
+| <img src="https://raw.githubusercontent.com/Strezzy/ios-apps/main/assets/Drift.png" width="44" alt=""/> **Drift** — A window into random images | 1.0.0 (1) | [Download IPA](https://github.com/Strezzy/ios-apps/releases/download/drift-1.0.0-build1/Drift.ipa) | iOS 26.0+ |
 
 The number in parentheses is the build number. If the version number stays the same, a higher build number means a newer update. You can read what's changed on the [releases page](https://github.com/Strezzy/ios-apps/releases).
 
@@ -76,6 +77,10 @@ Open original spatial videos from Photos or Files and watch them full screen wit
 ### Glint
 
 Save Instagram Reels and videos at the highest available resolution, preferring HDR at equal resolution and accepting SDR when needed. Native Liquid Glass, on-device yt-dlp, queues and a local library. Instagram has its own bottom tab: library posts and creators open there, and a floating Download button queues pasted links while you browse. Current login is used automatically and stored privately. Save video offers Photos or a direct Files picker, including unchanged VP9 export. Incompatible sources can get a source-resolution HEVC copy with known HDR tags preserved; missing metadata is checked in decoded frames. Unsupported native playback can use a separate, labeled H.264 SDR preview that never replaces the original. Conversion is not lossless and does not retain Dolby Vision dynamic metadata. Original post links and creator folders remain. Preview: live Instagram, physical iPhone HDR conversion, Photos and LiveContainer still need device testing.
+
+### Drift
+
+Discover random images from direct Imgur links in a minimal native iPhone viewer. Full-screen photos, Liquid Glass controls, gentle Metal transitions, pinch and double-tap zoom, swipe navigation, recent-image history, animated image previews and original-file saving to Photos. Saves the highest-resolution file served by Imgur without re-encoding. No account, ads or analytics. Image discovery needs an internet connection, uses bounded requests and respects Imgur rate limits. Content is unfiltered and may include hidden-link images. Requires iOS 26 or later. First testing release; physical-iPhone performance, live discovery and sideload-host behavior still need device validation.
 
 ## Add my apps to LiveContainer
 
