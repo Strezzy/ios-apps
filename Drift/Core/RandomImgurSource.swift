@@ -295,7 +295,7 @@ actor RandomImgurSource: PhotoSource {
     }
 }
 
-private struct DecodedImage: @unchecked Sendable {
+struct DecodedImage: @unchecked Sendable {
     let preview: UIImage
     let width: Int
     let height: Int
@@ -303,7 +303,7 @@ private struct DecodedImage: @unchecked Sendable {
     let isAnimated: Bool
 }
 
-private enum ImageFileDecoder {
+enum ImageFileDecoder {
     // Exact legacy removed-image PNG header identified by the reference site's
     // published fingerprint: 161 × 81, indexed 1-bit, two palette entries.
     // The header/CRC match is deliberately narrower than a dimensions-only filter.
@@ -353,7 +353,7 @@ private enum ImageFileDecoder {
 }
 
 /// Actor reentrancy must not turn prefetch + refresh into simultaneous requests.
-private actor SourceRequestGate {
+actor SourceRequestGate {
     private var held = false
     private var waiters: [(UUID, CheckedContinuation<Void, Error>)] = []
 

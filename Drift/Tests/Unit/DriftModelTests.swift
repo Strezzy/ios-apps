@@ -121,6 +121,60 @@ final class DriftModelTests: XCTestCase {
         XCTAssertEqual(count, 2)
     }
 
+    func testSourceSelectionPersistsAndKeepsAtLeastOneSource() throws {
+        let suite = "Drift-SourcePreferences-\(UUID().uuidString)"
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let source = ModelTestSource(photos: try fixtures(count: 1))
+        let model = DriftModel(source: source, photoWriter: ImmediatePhotoWriter(),
+                               preferences: preferences, preloadingEnabled: false)
+        XCTAssertEqual(model.enabledHosts, [.imgur])
+        model.setHost(.freeimage, enabled: true)
+        model.setHost(.imgur, enabled: false)
+        XCTAssertEqual(model.enabledHosts, [.freeimage])
+        model.setHost(.freeimage, enabled: false)
+        XCTAssertEqual(model.enabledHosts, [.freeimage], "Keep a usable selection")
+        let restored = DriftModel(source: source, photoWriter: ImmediatePhotoWriter(),
+                                  preferences: preferences, preloadingEnabled: false)
+        XCTAssertEqual(restored.enabledHosts, [.freeimage])
+    }
+
+    func testChangingSourcesKeepsDisplayedPhotoUntilReplacementSucceeds() async throws {
+        let original = try XCTUnwrap(fixtures(count: 1).first)
+        let replacement = try XCTUnwrap(fixtures(count: 1, host: .freeimage).first)
+        let source = SelectingHostTestSource(photos: [.imgur: original, .freeimage: replacement])
+        let model = DriftModel(source: source, photoWriter: ImmediatePhotoWriter(),
+                               preferences: nil, preloadingEnabled: false)
+        model.start()
+        try await waitUntil { model.current?.id == original.id }
+        model.setHost(.freeimage, enabled: true)
+        model.setHost(.imgur, enabled: false)
+        XCTAssertEqual(model.current?.host, .imgur, "Attribution remains with the displayed image")
+        model.next()
+        XCTAssertEqual(model.current?.id, original.id)
+        XCTAssertTrue(model.isLoading)
+        try await waitUntil { model.current?.id == replacement.id }
+        XCTAssertEqual(model.current?.host, .freeimage)
+        let requests = await source.requestedHosts
+        XCTAssertEqual(requests, [.imgur, .freeimage])
+    }
+
+    func testChangingSourcesCancelsAnOldInFlightSelection() async throws {
+        let original = try XCTUnwrap(fixtures(count: 1).first)
+        let replacement = try XCTUnwrap(fixtures(count: 1, host: .freeimage).first)
+        let source = SelectingHostTestSource(photos: [.imgur: original, .freeimage: replacement])
+        let model = DriftModel(source: source, photoWriter: ImmediatePhotoWriter(),
+                               preferences: nil, preloadingEnabled: false)
+        model.start()
+        try await Task.sleep(for: .milliseconds(10))
+        model.setHost(.freeimage, enabled: true)
+        model.setHost(.imgur, enabled: false)
+        try await waitUntil { model.current != nil }
+        XCTAssertEqual(model.current?.host, .freeimage)
+        XCTAssertFalse(model.isLoading)
+        XCTAssertNil(model.notice)
+    }
+
     private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
         for _ in 0..<300 {
             if condition() { return }
@@ -130,7 +184,7 @@ final class DriftModelTests: XCTestCase {
         throw TestFailure.timeout
     }
 
-    private func fixtures(count: Int) throws -> [DriftPhoto] {
+    private func fixtures(count: Int, host: ImageHost = .imgur) throws -> [DriftPhoto] {
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 30))
         let image = renderer.image { context in
             UIColor.cyan.setFill()
@@ -138,15 +192,35 @@ final class DriftModelTests: XCTestCase {
         }
         let data = image.pngData()!
         return try (0..<count).map { index in
-            let file = directory.appendingPathComponent("sample-\(index).png")
+            let file = directory.appendingPathComponent("\(host.rawValue)-sample-\(index).png")
             try data.write(to: file)
-            return DriftPhoto(id: "test-\(index)", sourceURL: URL(string: "https://i.imgur.com/A\(String(format: "%04d", index)).png")!,
+            return DriftPhoto(id: "\(host.rawValue):test-\(index)", sourceURL: URL(string: "https://i.imgur.com/A\(String(format: "%04d", index)).png")!,
                               fileURL: file, preview: image, pixelWidth: 20, pixelHeight: 30,
-                              byteCount: Int64(data.count), typeIdentifier: "public.png", isAnimated: false)
+                              byteCount: Int64(data.count), typeIdentifier: "public.png", isAnimated: false, host: host)
         }
     }
 
     private enum TestFailure: Error { case timeout }
+}
+
+private actor SelectingHostTestSource: PhotoSource {
+    let photos: [ImageHost: DriftPhoto]
+    private(set) var requestedHosts: [ImageHost] = []
+    init(photos: [ImageHost: DriftPhoto]) { self.photos = photos }
+    func next(excluding: Set<String>) async throws -> DriftPhoto {
+        try await next(excluding: excluding, enabledHosts: [.imgur])
+    }
+    func next(excluding: Set<String>, enabledHosts: Set<ImageHost>) async throws -> DriftPhoto {
+        guard let host = ImageHost.allCases.first(where: { enabledHosts.contains($0) && photos[$0] != nil }),
+              let photo = photos[host] else { throw PhotoSourceError.unavailable }
+        requestedHosts.append(host)
+        try await Task.sleep(for: .milliseconds(80))
+        try Task.checkCancellation()
+        return photo
+    }
+    func photo(at url: URL) async throws -> DriftPhoto { try await next(excluding: []) }
+    func removeCachedPhoto(_ photo: DriftPhoto) async { }
+    func clearCache(keeping: Set<URL>) async { }
 }
 
 private actor ModelTestSource: PhotoSource {

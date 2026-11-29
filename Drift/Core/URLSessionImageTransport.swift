@@ -1,8 +1,10 @@
 import Foundation
 
 struct URLSessionImageTransport: ImageDownloadTransport {
+    var allowedDomains: Set<String> = ["i.imgur.com"]
+
     func download(_ request: URLRequest, maximumBytes: Int64, directory: URL) async throws -> DownloadedImage {
-        try await ImageDownloadOperation().run(request, maximumBytes: maximumBytes, directory: directory)
+        try await ImageDownloadOperation(allowedDomains: allowedDomains).run(request, maximumBytes: maximumBytes, directory: directory)
     }
 }
 
@@ -10,6 +12,12 @@ struct URLSessionImageTransport: ImageDownloadTransport {
 /// missing or misleading. The delegate queue is serial; cancellation is lock-protected.
 private final class ImageDownloadOperation: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lock = NSLock()
+    private let allowedDomains: Set<String>
+
+    init(allowedDomains: Set<String>) {
+        self.allowedDomains = allowedDomains
+        super.init()
+    }
     private var continuation: CheckedContinuation<DownloadedImage, Error>?
     private var session: URLSession?
     private var task: URLSessionDataTask?
@@ -144,7 +152,8 @@ private final class ImageDownloadOperation: NSObject, URLSessionDataDelegate, @u
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let url = request.url, url.scheme?.lowercased() == "https", url.host?.lowercased() == "i.imgur.com",
+        guard let url = request.url, url.scheme?.lowercased() == "https", let host = url.host?.lowercased(),
+              allowedDomains.contains(where: { host == $0 || host.hasSuffix("." + $0) }),
               url.user == nil, url.password == nil, url.port == nil else {
             completionHandler(nil)
             finish(.failure(PhotoSourceError.accessRestricted))

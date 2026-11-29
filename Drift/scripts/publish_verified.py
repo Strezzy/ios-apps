@@ -105,9 +105,17 @@ def main():
     tag = f"drift-{build['version']}-build{build['build']}"
     require(re.fullmatch(r"drift-\d+(?:\.\d+)*-build\d+(?:\.\d+)*", tag), "Unexpected numeric app version")
     notes = (ROOT / "Drift/docs/RELEASE.md").read_text()
+    live_probes = load(package_dir / "LIVE-SOURCES.json")
+    require(live_probes == checks.get("liveSourceProbes"), "Live source evidence differs from native validation")
+    require(any(probe.get("result") == "success" for probe in live_probes.get("probes", [])),
+            "A new source must return an original image through the native parser and decoder")
+    live_passed = [probe["host"] for probe in live_probes["probes"] if probe.get("result") == "success"]
     notes += (f"\n## Build evidence\n\nNative arm64 iPhone build and {checks['passedTests']} automated tests passed "
               f"({checks['skippedTests']} skipped). Native portrait and landscape captures were reviewed. "
-              "Physical iPhone testing and live Imgur discovery have not been verified by this build.\n\n"
+              "Live source probes used ordinary web requests through the native parsers and image decoder. "
+              f"Sources returning a decoded original in this run: {', '.join(live_passed)}. "
+              "See LIVE-SOURCES.json for all probe outcomes. Physical iPhone testing and live Imgur discovery "
+              "have not been verified by this build.\n\n"
               f"Source commit: `{source}`\n\nIPA SHA-256: `{build['sha256']}`\n\n"
               f"[Native build and checks](https://github.com/{REPO}/actions/runs/{run_id})\n")
     notes_path = WORK / "RELEASE-NOTES.md"
@@ -125,7 +133,7 @@ def main():
             run("gh", "release", "edit", tag, "--draft=false", "--latest=false")
     else:
         assets = [package_dir / name for name in ("Drift.ipa", "Drift-Source.zip", "Drift-XcodeProject.zip",
-                  "Drift-Icon.png", "BUILD-REPORT.json", "VALIDATION-REPORT.json", "TEST-SUMMARY.json", "SHA256SUMS.txt")]
+                  "Drift-Icon.png", "BUILD-REPORT.json", "VALIDATION-REPORT.json", "TEST-SUMMARY.json", "LIVE-SOURCES.json", "SHA256SUMS.txt")]
         for index, capture in enumerate(approval["reviewedScreenshots"], start=1):
             orientation = "Portrait" if known_captures[capture["path"]]["height"] > known_captures[capture["path"]]["width"] else "Landscape"
             output = WORK / f"Drift-{orientation}-{index}.png"
@@ -174,7 +182,7 @@ def main():
               "downloadURL": f"https://github.com/{REPO}/releases/download/{tag}/Drift.ipa",
               "sourceCommit": source, "ipaSHA256": build["sha256"], "sourceWorkflowRunID": run_id,
               "nativeVisualReview": True, "physicalDeviceTested": False, "liveImgurVerified": False,
-              "catalogUpdated": True, "unrelatedCatalogEntriesPreserved": True}
+              "liveSourceProbes": live_probes, "catalogUpdated": True, "unrelatedCatalogEntriesPreserved": True}
     (WORK / "PUBLICATION-REPORT.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
 

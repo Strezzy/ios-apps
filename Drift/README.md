@@ -1,32 +1,54 @@
 # Drift
 
-A native iPhone image viewer with two floating Liquid Glass controls: save on the left, next image on the right. Requires iOS 26 or later.
+A native iPhone image viewer with Liquid Glass controls, brief Metal transitions and original-file saving. Requires iOS 26 or later.
 
 ## Use
 
 - Tap refresh or swipe left for another image. Swipe right to revisit recent images.
-- Pinch or double-tap to zoom. Drag to pan while zoomed.
-- Tap save to import the hosted original into Photos. Permission is requested only when you save, and only to add images.
-- Hold refresh for a direct-link opener and options. Motion effects and haptics can be changed independently.
+- Tap the small gear at the top right to choose image sources. Source choices persist, and at least one stays enabled.
+- The badge at the top left identifies the image actually on screen, including after a fallback to another host.
+- Pinch or double-tap to zoom; drag to pan while zoomed.
+- Tap save on the left to add the untouched hosted original to Photos. Permission is requested only when saving, with add-only access.
+- Settings also contain motion and haptic controls, image details, a link opener and temporary-file cleanup. Refresh's long-press options remain available.
 
-Images fit the display without cropping. A blurred ambient backdrop fills remaining space. Transitions use brief Metal refraction; a successful Photos import triggers a small ripple. Reduced Motion, Reduced Transparency, Low Power Mode, thermal state and app backgrounding are respected. There is no continuous decorative animation.
+Images fit the display without cropping. A blurred ambient backdrop fills the remaining space. Brief refraction transitions and a save ripple respect Reduce Motion, Reduce Transparency, Low Power Mode, thermal state and app backgrounding. Browsing stays manual: preloading never automatically advances the image.
 
-## Image source
+## Sources
 
-The source matches the five-character direct-link approach observed in [the reference website](https://www.maxitter.com/imgur/): generate an identifier from ASCII letters and digits, request its un-suffixed `i.imgur.com` image URL, and skip missing images. It does not use the gallery API. This is not a geographically representative or uniform sample of all Imgur uploads; five-character identifiers favor older uploads. Hidden-link images can appear.
+All source traffic uses ordinary HTTPS webpages, public XML sitemaps and image files. The app does not call image-service APIs, use API keys, log into hosts or route images through an intermediary server. Embedded page metadata can be JSON, but no JSON service endpoint is requested.
 
-Requests run sequentially with a 350 ms minimum spacing, 36-candidate/30-second search budget, server-directed cooldown, and at most one preloaded image. The app stops on rate limits or access restrictions. Authentication challenges, private accounts and access restrictions are not bypassed. History is limited to eight images for the current session, and temporary originals are removed as they leave use.
+| Source | Discovery method | Practical limit |
+| --- | --- | --- |
+| Imgur | Existing five-character random direct image URLs | Favors the older identifier space; unavailable IDs are skipped. |
+| Freeimage.host | Live recent-upload HTML and ordinary pagination | Draws from the public gallery. |
+| ImageBin | Public upload index and original image links | The current index is a small changing pool. |
+| YourImageShare | Published XML sitemap files, including gzip sitemaps | Draws from the host's indexed image URLs. |
+| ImgBB | Two live public profile collections, their HTML pagination, and bounded candidate fallback | A limited collection pool, not every ImgBB upload. |
+| Postimages | Four live public gallery collections and viewer-to-original resolution | A limited collection pool; original tokens differ from preview tokens. |
+| ImgPuppy | Ordinary random/explore webpages | Several advertised originals were missing during research. |
+| Imgbox | Bounded viewer-link candidates and viewer-to-original resolution | No broad discovery verified; service errors observed during research. |
+| ImageBam | Bounded viewer-link candidates and viewer-to-original resolution | Access/interstitial failures observed during research; random yield unverified. |
 
-The app has no account, analytics or advertising service. Image requests go directly to Imgur, which receives the normal connection information needed to serve them. There is no built-in content moderation; images can be unexpected or mature.
+The app initially keeps Imgur enabled and leaves additional sources off. Discovery is not a uniform or geographic sample of all hosted images. Host availability can change independently of the app. There is no built-in content classification or moderation.
+
+## Fallback and resource limits
+
+When multiple sources are selected, at most two different sources are attempted concurrently. A failed candidate advances to another enabled source; rate limits and access/service failures are isolated per host. A valid, decoded image wins and the other work is cancelled. The current image stays visible and saveable throughout the search. If every selected source fails, a small retry notice is shown while the current image remains available.
+
+Only one completed next image is preloaded. Requests are bounded by time and attempt budgets and spaced within each host. The eight-image session history is temporary; changing sources discards stale preloads without changing the current badge or image. The app does not maintain a public or searchable collection of discovered links.
+
+Original downloads retain the existing 50 MB, 100-megapixel and 32,768-pixel edge limits. Display previews are downsampled separately. Long or unusually large animations may use still previews. The saved image is the original downloaded resource, never a rendered screenshot or the shader output.
 
 ## Original-file saving
 
-The display preview is downsampled separately. Photos receives the downloaded resource through `PHAssetCreationRequest.addResource` without screenshotting, resizing or re-encoding. A save keeps its selected file alive even if the viewer advances meanwhile. GIF/APNG previews are bounded for memory; the saved resource is unchanged. Long or unusually large animations may show a still preview.
+Photos receives the resource through `PHAssetCreationRequest.addResource` without resizing or re-encoding. A save pins its selected file even if the viewer advances. “Original” means the file the host serves at the resolved original-image address; it cannot restore changes the host made during upload. Host-specific extraction avoids known thumbnail and medium-size URLs, especially on ImgBB and Postimages.
 
-"Original" means the highest-resolution hosted file available at that direct address. It does not restore data that Imgur changed during upload. See [Imgur's file-size and compression documentation](https://help.imgur.com/hc/en-us/articles/26511665959579-What-files-can-I-upload-Is-there-a-size-limit) and [post visibility documentation](https://help.imgur.com/hc/en-us/articles/26480452090779-Post-Privacy-Settings).
+There are no app accounts, ads, analytics, tracking SDKs or image uploads. Enabled image hosts receive the normal network requests needed to serve their pages and images.
 
-## Build and testing
+## Build and verification
 
-See [BUILDING.md](docs/BUILDING.md). GitHub Actions builds an unsigned arm64 iPhone IPA and runs source, state-management and UI tests on an iPhone simulator. Test fixtures are locally drawn and the simulated save writer is compiled only into Debug builds; Release builds use the real image source and PhotoKit. Native screenshot review precedes release publication.
+See [BUILDING.md](docs/BUILDING.md). GitHub Actions builds an unsigned arm64 iPhone IPA and runs source, state-management and native UI tests. Deterministic UI fixtures and the simulated Photos writer are compiled only for Debug tests. Release uses the actual source adapters and PhotoKit.
 
-The app lives in `Strezzy/ios-apps` and uses its existing release catalog. The IPA needs the user's signing/sideloading installer or LiveContainer. Physical iPhone performance, real Photos permissions, live Imgur availability and the chosen sideload host still require device testing.
+Native live-source tests separately exercise ordinary webpage/XML retrieval, original-file downloads and ImageIO decoding on responsive hosts. `LIVE-SOURCES.json` records those observations; it is not a promise that every host is always available. Publication requires a passing native build, tests, live-source evidence and reviewed interface screenshots. The app remains in `Strezzy/ios-apps` and updates the same existing source catalog.
+
+Physical iPhone performance, Photos permissions/imports and behavior inside the chosen signing or sideload host still require device testing.

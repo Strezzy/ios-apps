@@ -1,23 +1,23 @@
-# Drift 1.0.0
+# Drift 1.1.0
 
-One image, two glass controls. Explore random direct Imgur image links with a restrained liquid transition, pinch to inspect, swipe to move through the session, and save the currently displayed image to Photos.
+Choose the websites in your image mix from a small settings menu at the top right. Each displayed image has a compact source badge at the top left, with the host name and a bundled site icon where available. The two original bottom controls, manual browsing, zoom and Metal effects stay familiar.
 
-## Install
+## New sources and fallback
 
-Download **Drift.ipa** and import it through your existing signing or sideloading installer. The app requires **iOS 26.0 or later**. The IPA is an unsigned native arm64 device build; the installer must sign or prepare it. It does not install directly from Safari without a compatible installer.
+The existing Imgur source is joined by toggles for ImgBB, Freeimage.host, Postimages, Imgbox, ImageBam, ImgPuppy, ImageBin and YourImageShare. Imgur remains selected by default; additional sources are opt-in and the selection is saved between launches.
 
-After publication, refresh the existing **Strezzy’s Apps** source to find Drift beside the other apps. The source URL stays the same.
+All retrieval uses ordinary HTTPS webpages, public XML sitemaps and direct image files. There are no image-service API calls, API keys, accounts, intermediary servers or bundled demonstration images in the release. Sources have different discovery methods; these are not uniform samples of every upload on a host. ImgBB and Postimages use a limited set of live public profile/gallery collections. Imgur keeps its existing five-character random-link technique.
 
-## Image discovery and saving
+Failed requests, deleted files, invalid image responses, rate limits and unavailable hosts trigger attempts through other enabled sources. The current image and its correct attribution remain visible until a replacement has actually downloaded and decoded. Preloading prepares the next image without automatically advancing the viewer. If every enabled source is unavailable, the app retains the current image and offers a recoverable retry.
 
-The app follows the reference site's five-character random-ID technique, requesting direct Imgur image URLs without a gallery API. The resulting pool is biased toward older identifiers; it is not a uniform or geographic sample. It may include unlisted images accessible by direct URL. Missing images are skipped within a bounded search; server access restrictions and rate limits stop the search and surface a recoverable message.
+Live research verified original-image responses from Freeimage.host, ImageBin, YourImageShare, ImgBB and Postimages. Imgbox returned service errors, ImageBam returned access errors, and several advertised ImgPuppy files were missing. Those connectors can be selected, but their availability is not promised; fallback handles their failures. Imgbox and ImageBam use monogram icons where a site icon could not be retrieved.
 
-Saving imports the untouched hosted file into Photos, preserving its available dimensions and encoding. The display preview and shader are never saved. This is the highest resource supplied by the image host, not a promise of the uploader's original file before Imgur's processing. Photos permission is requested only when saving, with add-only access.
+## Install the update
 
-There are no app accounts, advertising, analytics, or image uploads. Imgur still receives ordinary image requests. Temporary image files support session history and preloading; clearing the session removes those copies. The app does not maintain a public or searchable collection of discovered links.
+Refresh the existing **Strezzy’s Apps** source and update Drift, or download **Drift.ipa** and import it through your existing signing or sideloading installer. The app retains bundle identifier `com.strezzy.drift` and requires **iOS 26.0 or later**. This is an unsigned native arm64 device build.
 
-## Validation and limits
+## Saving and verification
 
-The release includes the exact source package, a generated Xcode project, SHA-256 checksums, native build inspection, automated test results and native screenshot evidence. Automated browsing and save tests use deterministic fixtures and mocks. Live Imgur availability, physical iPhone performance, Photos permission/import behavior and compatibility with a particular sideload host require testing on the phone. Image availability depends on Imgur; there is no proxy, authentication bypass or rate-limit bypass.
+Saving imports the untouched hosted original into Photos without resizing or re-encoding it. Preview sizing and shaders do not change the saved file. Photos permission is requested only when saving, with add-only access.
 
-This is the first testable release. Physical-device testing has not been performed by the build environment.
+The release includes the exact source, generated Xcode project, package checksums, XCTest results, reviewed native interface captures and a live-source probe report. UI tests use generated artwork and simulated Photos saves. Separate native network tests exercise real webpage parsing, original-file retrieval and decoding. Physical iPhone performance, actual Photos imports and behavior in a particular sideload host still need device testing; host availability can change independently of the app.

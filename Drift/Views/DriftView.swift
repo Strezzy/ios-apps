@@ -43,10 +43,13 @@ struct DriftView: View {
                         .padding(.bottom, 72)
                 }
                 VStack(spacing: 0) {
+                    topControls(availableSize: geometry.size)
+                        .padding(.horizontal, 8)
+                        .padding(.top, 6)
                     if let notice = model.notice {
                         noticeView(notice)
                             .padding(.horizontal, 20)
-                            .padding(.top, 12)
+                            .padding(.top, 8)
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                     Spacer(minLength: 12)
@@ -83,12 +86,6 @@ struct DriftView: View {
         .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)) { _ in
             thermalState = ProcessInfo.processInfo.thermalState
         }
-        .sheet(isPresented: $showOptions) {
-            DriftPreferencesSheet(model: model) {
-                pendingLink = true
-                showOptions = false
-            }
-        }
         .onChange(of: showOptions) { _, presented in
             if !presented && pendingLink {
                 pendingLink = false
@@ -100,7 +97,7 @@ struct DriftView: View {
             }
         }
         .alert("Open image link", isPresented: $showLink) {
-            TextField("https://i.imgur.com/…", text: $link)
+            TextField("https://…", text: $link)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .keyboardType(.URL)
@@ -113,8 +110,40 @@ struct DriftView: View {
             }
             .disabled(URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
         } message: {
-            Text("Paste a direct i.imgur.com image link.")
+            Text("Paste an image or viewer link from one of your image sources.")
         }
+    }
+
+    private func topControls(availableSize: CGSize) -> some View {
+        HStack(spacing: 16) {
+            if let photo = model.current {
+                DriftHostBadge(host: photo.host, reduceTransparency: reduceTransparency)
+                    .frame(maxWidth: 200, alignment: .leading)
+            }
+            Spacer(minLength: 12)
+            Button { showOptions = true } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 16, weight: .medium))
+            }
+            .buttonStyle(DriftControlStyle(diameter: 36, prominent: false,
+                                          reduceTransparency: reduceTransparency,
+                                          reduceMotion: reduceMotion))
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .accessibilityLabel("Image sources and settings")
+            .accessibilityHint("Choose which websites can provide random images.")
+            .accessibilityIdentifier("drift.settings")
+            .popover(isPresented: $showOptions, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+                DriftPreferencesSheet(model: model) {
+                    pendingLink = true
+                    showOptions = false
+                }
+                .frame(width: min(340, max(260, availableSize.width - 32)),
+                       height: min(560, max(240, availableSize.height - 28)))
+                .presentationCompactAdaptation(.popover)
+            }
+        }
+        .frame(minHeight: 44)
     }
 
     private var controls: some View {

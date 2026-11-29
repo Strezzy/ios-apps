@@ -17,17 +17,24 @@ actor FixturePhotoSource: PhotoSource {
     }
 
     func next(excluding: Set<String>) async throws -> DriftPhoto {
+        try await next(excluding: excluding, enabledHosts: [.imgur])
+    }
+
+    func next(excluding: Set<String>, enabledHosts: Set<ImageHost>) async throws -> DriftPhoto {
         try Task.checkCancellation()
         try await Task.sleep(for: .milliseconds(140))
         if failFirst {
             failFirst = false
             throw PhotoSourceError.offline
         }
+        let hosts = ImageHost.allCases.filter { enabledHosts.contains($0) }
+        guard !hosts.isEmpty else { throw PhotoSourceError.unavailable }
+        let host = hosts[sequence % hosts.count]
         sequence += 1
         let index = sequence
         let directory = directory
         return try await MainActor.run {
-            try Self.render(index: index, directory: directory)
+            try Self.render(index: index, host: host, directory: directory)
         }
     }
 
@@ -45,7 +52,7 @@ actor FixturePhotoSource: PhotoSource {
     }
 
     @MainActor
-    private static func render(index: Int, directory: URL) throws -> DriftPhoto {
+    private static func render(index: Int, host: ImageHost, directory: URL) throws -> DriftPhoto {
         let isWide = index % 2 == 0
         let size = isWide ? CGSize(width: 2160, height: 1440) : CGSize(width: 1440, height: 2160)
         let format = UIGraphicsImageRendererFormat()
@@ -101,7 +108,7 @@ actor FixturePhotoSource: PhotoSource {
             }
         }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let id = String(format: "fixture-%03d", index)
+        let id = host.rawValue + String(format: "-fixture-%03d", index)
         let file = directory.appendingPathComponent("\(id).png")
         let data = image.pngData()!
         try data.write(to: file, options: .atomic)
@@ -110,7 +117,7 @@ actor FixturePhotoSource: PhotoSource {
                           fileURL: file, preview: image,
                           pixelWidth: Int(size.width), pixelHeight: Int(size.height),
                           byteCount: Int64(data.count), typeIdentifier: UTType.png.identifier,
-                          isAnimated: false)
+                          isAnimated: false, host: host)
     }
 }
 

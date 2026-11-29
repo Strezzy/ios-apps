@@ -28,12 +28,29 @@ if not any(p["height"] > p["width"] for p in screenshots):
     raise SystemExit("No native portrait screenshot was exported from XCTest attachments")
 if not any(p["width"] > p["height"] for p in screenshots):
     raise SystemExit("No native landscape screenshot was exported from XCTest attachments")
+live_reports = []
+for path in (BUILD / "Screenshots").rglob("*"):
+    if not path.is_file() or path.suffix.lower() not in (".json", ".txt") or path.stat().st_size > 200_000:
+        continue
+    try:
+        payload = json.loads(path.read_text())
+    except (ValueError, UnicodeError):
+        continue
+    if isinstance(payload, dict) and payload.get("kind") == "drift-live-source-probes":
+        live_reports.append(payload)
+if len(live_reports) != 1:
+    raise SystemExit("Expected one native live source validation attachment")
+live_sources = live_reports[0]
+if not any(probe.get("result") == "success" for probe in live_sources.get("probes", [])):
+    raise SystemExit("No new image host returned a decoded original in the native live checks")
+(BUILD / "LIVE-SOURCES.json").write_text(json.dumps(live_sources, indent=2) + "\n")
 report = {
     "result": "Passed", "passedTests": passed, "failedTests": failed, "skippedTests": skipped,
     "sourceCommit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
     "screenshots": screenshots, "physicalDeviceTested": False, "liveImgurVerified": False,
     "fixtureMode": "Deterministic locally generated artwork; source and save failures tested with mocks",
     "visualReviewRequired": True,
+    "liveSourceProbes": live_sources,
 }
 (BUILD / "VALIDATION-REPORT.json").write_text(json.dumps(report, indent=2) + "\n")
 print(f"Native checks: {passed} passed, {skipped} skipped; {len(screenshots)} screenshot attachments ready for review.")

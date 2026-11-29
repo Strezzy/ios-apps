@@ -98,7 +98,7 @@
   "com.strezzy.drift": {
     "name": "Drift",
     "subtitle": "A window into random images",
-    "localizedDescription": "Discover random images from direct Imgur links in a minimal native iPhone viewer. Full-screen photos, Liquid Glass controls, gentle Metal transitions, pinch and double-tap zoom, swipe navigation, recent-image history, animated image previews and original-file saving to Photos. Saves the highest-resolution file served by Imgur without re-encoding. No account, ads or analytics. Image discovery needs an internet connection, uses bounded requests and respects Imgur rate limits. Content is unfiltered and may include hidden-link images. Requires iOS 26 or later. First testing release; physical-iPhone performance, live discovery and sideload-host behavior still need device validation.",
+    "localizedDescription": "Discover random images from Imgur and eight optional image hosts in a minimal native iPhone viewer. Choose sources in the small top settings menu; a logo and name identify each displayed image. Ordinary HTTPS pages, public XML sitemaps and direct image files only—no image-service APIs, keys or accounts. Automatic failover keeps the current image visible while another enabled source is tried. Liquid Glass controls, gentle Metal transitions, zoom, swipe history, animated previews and original-file saving to Photos. Source availability varies; ImgBB and Postimages use limited public collection pools, and currently unavailable hosts are skipped. Requires iOS 26 or later.",
     "icon": "Drift.png",
     "category": "photo-video",
     "tintColor": "#8BE1D2"

@@ -22,6 +22,7 @@ final class DriftModel {
     private(set) var notice: DriftNotice?
     private(set) var transitionID = 0
     private(set) var saveID = 0
+    private(set) var enabledHosts: Set<ImageHost>
 
     var effectsEnabled: Bool {
         didSet { preferences?.set(effectsEnabled, forKey: "drift.effects") }
@@ -50,7 +51,7 @@ final class DriftModel {
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var hasStarted = false
 
-    init(source: any PhotoSource = RandomImgurSource(),
+    init(source: any PhotoSource = MultiHostPhotoSource(),
          photoWriter: any PhotoWriting = PhotoLibraryWriter(),
          preferences: UserDefaults? = .standard,
          preloadingEnabled: Bool = true) {
@@ -58,6 +59,9 @@ final class DriftModel {
         self.photoWriter = photoWriter
         self.preferences = preferences
         self.preloadingEnabled = preloadingEnabled
+        let storedHosts = Set((preferences?.stringArray(forKey: "drift.sources") ?? [ImageHost.imgur.rawValue])
+            .compactMap(ImageHost.init(rawValue:)))
+        enabledHosts = storedHosts.isEmpty ? [.imgur] : storedHosts
         effectsEnabled = preferences?.object(forKey: "drift.effects") as? Bool ?? true
         hapticsEnabled = preferences?.object(forKey: "drift.haptics") as? Bool ?? true
     }
@@ -93,11 +97,28 @@ final class DriftModel {
         next()
     }
 
+    func isHostEnabled(_ host: ImageHost) -> Bool { enabledHosts.contains(host) }
+
+    func setHost(_ host: ImageHost, enabled: Bool) {
+        var selection = enabledHosts
+        if enabled { selection.insert(host) } else { selection.remove(host) }
+        guard !selection.isEmpty, selection != enabledHosts else { return }
+        enabledHosts = selection
+        preferences?.set(selection.map(\.rawValue).sorted(), forKey: "drift.sources")
+        // Never show an old preload after the user changes the source mix.
+        // The displayed original remains available for viewing and saving.
+        cancelLoad()
+        discardPrefetch()
+        if current == nil, hasStarted, isActive { next() }
+        else { schedulePrefetch() }
+    }
+
     func next() {
         guard isActive, !isLoading else { return }
         dismissNotice()
-        if historyIndex + 1 < history.count {
-            historyIndex += 1
+        let forward = history.indices.first { $0 > historyIndex && enabledHosts.contains(history[$0].host) }
+        if let forward {
+            historyIndex = forward
             present(history[historyIndex])
             schedulePrefetch()
         } else if let photo = prefetched {
@@ -221,12 +242,13 @@ final class DriftModel {
         isLoading = !isPrefetch
         let excluded = Set(history.map(\.id)).union(retired.values.map(\.id))
         let source = self.source
+        let enabledHosts = self.enabledHosts
         loadTask = Task { [weak self] in
             do {
                 if isPrefetch { try await Task.sleep(for: .milliseconds(800)) }
                 let photo: DriftPhoto
                 if let url { photo = try await source.photo(at: url) }
-                else { photo = try await source.next(excluding: excluded) }
+                else { photo = try await source.next(excluding: excluded, enabledHosts: enabledHosts) }
                 guard let self, self.loadToken == token, !Task.isCancelled, self.isActive else {
                     await source.removeCachedPhoto(photo)
                     return
@@ -343,25 +365,25 @@ final class DriftModel {
         case .rateLimited(let until):
             let remaining = until.timeIntervalSinceNow
             guard remaining.isFinite, remaining <= 86_400 else {
-                return DriftNotice(title: "Imgur needs a pause", message: "Try again later.", kind: .error)
+                return DriftNotice(title: "Sources need a pause", message: "Try again later.", kind: .error)
             }
             let seconds = max(1, Int(ceil(max(0, remaining))))
             let wait = seconds < 60 ? "\(seconds) seconds" : "\(Int(ceil(Double(seconds) / 60))) minutes"
-            return DriftNotice(title: "Imgur needs a pause", message: "Try again in \(wait).", kind: .error)
+            return DriftNotice(title: "Sources need a pause", message: "Try again in \(wait).", kind: .error)
         case .accessRestricted:
-            return DriftNotice(title: "Imgur is unavailable", message: "Imgur isn't serving images to this connection. Try again later.", kind: .error)
+            return DriftNotice(title: "Source unavailable", message: "Try another source in the top settings menu.", kind: .error)
         case .invalidURL:
-            return DriftNotice(title: "Check the image link", message: "Use a direct image link beginning with https://i.imgur.com/.", kind: .error)
+            return DriftNotice(title: "Check the image link", message: "Paste an image or viewer link from a supported source.", kind: .error)
         case .imageTooLarge:
             return DriftNotice(title: "This image is too large", message: "Tap refresh for another image.", kind: .error)
         case .unsupportedImage:
             return DriftNotice(title: "Can't open this image", message: "Try another image link or tap refresh.", kind: .error)
         case .serverUnavailable, .invalidResponse:
-            return DriftNotice(title: "Imgur isn't responding", message: "Try again in a moment.", kind: .error)
+            return DriftNotice(title: "Sources aren't responding", message: "Your current image is still available. Try again in a moment.", kind: .error)
         case .storageUnavailable:
             return DriftNotice(title: "Not enough storage", message: "Free some space on your iPhone, then try again.", kind: .error)
         case .unavailable:
-            return DriftNotice(title: "Nothing found this time", message: "Tap refresh to keep looking.", kind: .error)
+            return DriftNotice(title: "Still looking", message: "Try again, or enable another source in settings.", kind: .error)
         }
     }
 }

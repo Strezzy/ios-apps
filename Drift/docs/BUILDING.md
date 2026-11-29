@@ -12,9 +12,9 @@ bash scripts/build.sh
 bash scripts/check.sh
 ```
 
-`Build/Drift.ipa` contains the arm64 iPhone app. `Build/BUILD-REPORT.json` records source commit, bundle identity, OS target, package checksum, shader and privacy checks. `Build/VALIDATION-REPORT.json` records actual XCTest totals and exported native screenshot hashes. `Build/Tests.xcresult` retains full native test evidence. The source and generated project ZIPs are separately included.
+`Build/Drift.ipa` contains the arm64 iPhone app. `Build/BUILD-REPORT.json` records source commit, bundle identity, OS target, package checksum, shader and privacy checks. `Build/VALIDATION-REPORT.json` records actual XCTest totals and exported native screenshot hashes. `Build/LIVE-SOURCES.json` records real source-adapter network probes, including per-host success or failure. `Build/Tests.xcresult` retains full native test evidence. The source and generated project ZIPs are separately included.
 
-Unit tests use mocked network responses and generated images. UI tests launch with `-drift-ui-testing`; `-drift-ui-offline` starts with a controlled offline failure. Those fixtures are for tests and are not silently substituted when a live request fails. They do not establish that Imgur is reachable from a phone or that a sideload host will allow Photos imports.
+Unit tests use mocked network responses and generated images. UI tests launch with `-drift-ui-testing`; `-drift-ui-offline` starts with a controlled offline failure. Those fixtures are for tests and are not silently substituted when a live request fails. They do not establish that Imgur is reachable from a phone or that a sideload host will allow Photos imports. A separate live network test probes responsive new hosts using the native parser, transport and ImageIO decoder, and attaches a structured report without publishing discovered image URLs. At least one new host must return a decoded original for the release gate to pass. The report captures that runner’s observations; availability on another network can differ.
 
 ## Release gate
 
