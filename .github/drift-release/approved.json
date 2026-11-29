@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "workflowRunID": 46231038237,
+  "sourceCommit": "e174925efa0d5b03ffb51874e5af5e0bd09dc156",
+  "artifactName": "Drift-Build-5-1",
+  "ipaSHA256": "f970f6239e60f3e562fcdb8646bb35190a2271d830d608fb5bc63c5dfcfabda7",
+  "visualReview": "approved",
+  "reviewedScreenshots": [
+    {
+      "path": "Screenshots/3EE88025-9D9E-4E1D-8373-C06A2E00A456.png",
+      "sha256": "3c1cbee2d375a7a8ad719e2ff0cabe696b4a627823f592134b6331c083044b7c"
+    },
+    {
+      "path": "Screenshots/622D0BF3-6D43-40D7-9A0B-A1ACC5D33221.png",
+      "sha256": "c7b0eb040bb18c840e28f0e88594c841491bc0d3a42a570614678adc9f5210e3"
+    }
+  ]
+}
