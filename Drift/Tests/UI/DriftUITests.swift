@@ -35,7 +35,16 @@ final class DriftUITests: XCTestCase {
     }
 
     private func attach(_ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        // Capture the native screen. App-scoped crops can retain stale portrait
+        // coordinates immediately after a simulator rotation.
+        let screenshot = XCUIScreen.main.screenshot()
+        let size = screenshot.image.size
+        if name.contains("Landscape") {
+            XCTAssertGreaterThan(size.width, size.height, "Landscape capture must be native landscape pixels")
+        } else if name.contains("Portrait") {
+            XCTAssertGreaterThan(size.height, size.width, "Portrait capture must be native portrait pixels")
+        }
+        let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
@@ -48,6 +57,20 @@ final class DriftUITests: XCTestCase {
         }
         expectation(for: rotated, evaluatedWith: app)
         waitForExpectations(timeout: 5)
+    }
+
+    private func setSwitch(_ control: XCUIElement, to value: String) {
+        XCTAssertTrue(control.isHittable)
+        if control.value as? String != value {
+            // SwiftUI Form can expose the entire label row as the switch element.
+            // Target the actual trailing switch, rather than the row's empty center.
+            control.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -min(24, control.frame.width / 2), dy: 0))
+                .tap()
+        }
+        expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: control)
+        waitForExpectations(timeout: 5)
+        XCTAssertEqual(control.value as? String, value)
     }
 
     func testPortraitLandscapeAndOriginalSaveFeedback() {
@@ -103,10 +126,10 @@ final class DriftUITests: XCTestCase {
         options.tap()
         let effects = app.switches["drift.effects"]
         XCTAssertTrue(effects.waitForExistence(timeout: 3))
-        let initial = effects.value as? String
-        effects.tap()
-        let changed = effects.value as? String
-        XCTAssertNotEqual(initial, changed)
+        let initial = effects.value as? String ?? ""
+        XCTAssertTrue(["0", "1"].contains(initial), "Expected an accessible Boolean switch value")
+        let changed = initial == "1" ? "0" : "1"
+        setSwitch(effects, to: changed)
         app.buttons["drift.done"].tap()
         app.terminate()
         app.launchArguments.removeAll { $0 == "-drift-reset-preferences" }
@@ -117,7 +140,7 @@ final class DriftUITests: XCTestCase {
         XCTAssertTrue(effects.waitForExistence(timeout: 3))
         XCTAssertEqual(effects.value as? String, changed)
         // Leave the fixture's preferences as they were for subsequent checks.
-        effects.tap()
+        setSwitch(effects, to: initial)
     }
 
     func testOfflineFailureCanRetry() {

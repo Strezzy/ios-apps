@@ -65,10 +65,11 @@ final class SourceTests: XCTestCase {
     }
 
     func testCancellationStopsAnActiveRequest() async throws {
-        let transport = StubImageTransport([.waitForCancellation])
+        let started = expectation(description: "The image request starts")
+        let transport = StubImageTransport([.waitForCancellation], onRequest: { started.fulfill() })
         let source = makeSource(transport)
         let search = Task { try await source.next(excluding: []) }
-        await transport.waitUntilStarted()
+        await fulfillment(of: [started], timeout: 5)
         search.cancel()
         do {
             _ = try await search.value
@@ -227,22 +228,17 @@ private actor StubImageTransport: ImageDownloadTransport {
     }
 
     private var stubs: [Stub]
-    private var startedWaiters: [CheckedContinuation<Void, Never>] = []
+    private let onRequest: @Sendable () -> Void
     private(set) var requestCount = 0
 
-    init(_ stubs: [Stub]) { self.stubs = stubs }
-
-    func waitUntilStarted() async {
-        if requestCount > 0 { return }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            startedWaiters.append(continuation)
-        }
+    init(_ stubs: [Stub], onRequest: @escaping @Sendable () -> Void = {}) {
+        self.stubs = stubs
+        self.onRequest = onRequest
     }
 
     func download(_ request: URLRequest, maximumBytes: Int64, directory: URL) async throws -> DownloadedImage {
         requestCount += 1
-        startedWaiters.forEach { $0.resume() }
-        startedWaiters = []
+        onRequest()
         guard !stubs.isEmpty else { throw PhotoSourceError.unavailable }
         let stub = stubs.removeFirst()
         switch stub {

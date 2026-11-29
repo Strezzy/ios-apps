@@ -35,6 +35,9 @@ jobs:
           python3 -m py_compile scripts/*.py
       - name: Build and inspect the unsigned arm64 IPA
         run: bash scripts/build.sh
+      - name: Select and boot the iPhone simulator
+        timeout-minutes: 8
+        run: python3 scripts/prepare_simulator.py
       - name: Run native tests and capture portrait and landscape
         timeout-minutes: 18
         run: bash scripts/check.sh
