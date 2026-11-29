@@ -114,6 +114,7 @@ actor MultiHostPhotoSource: PhotoSource {
 
     private func find(excluding: Set<String>, enabledHosts: Set<ImageHost>) async throws -> DriftPhoto {
         try Task.checkCancellation()
+        let providers = self.providers
         let selected = ImageHost.allCases.filter { enabledHosts.contains($0) && providers[$0] != nil }
         guard !selected.isEmpty, maximumAttempts > 0 else { throw PhotoSourceError.unavailable }
         let now = Date()
@@ -123,7 +124,6 @@ actor MultiHostPhotoSource: PhotoSource {
             throw PhotoSourceError.unavailable
         }
         let ordered = hostOrder(available)
-        let providers = self.providers
         let duration = max(0.1, min(searchDuration, 60))
         return try await withThrowingTaskGroup(of: Attempt.self) { group in
             var running = Set<ImageHost>()
