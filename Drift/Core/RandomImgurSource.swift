@@ -58,7 +58,7 @@ actor RandomImgurSource: PhotoSource {
         configuration = SourceConfiguration()
         transport = URLSessionImageTransport()
         clock = SystemSourceClock()
-        identifierGenerator = Self.randomIdentifier
+        identifierGenerator = { @Sendable in Self.randomIdentifier() }
         cacheDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("DriftMediaCache", isDirectory: true)
         incomingDirectory = cacheDirectory.appendingPathComponent("Incoming", isDirectory: true)
     }
@@ -68,7 +68,7 @@ actor RandomImgurSource: PhotoSource {
         transport: any ImageDownloadTransport,
         clock: any SourceClock = SystemSourceClock(),
         cacheDirectory: URL,
-        identifierGenerator: @escaping @Sendable () -> String = RandomImgurSource.randomIdentifier
+        identifierGenerator: @escaping @Sendable () -> String = { @Sendable in RandomImgurSource.randomIdentifier() }
     ) {
         self.configuration = configuration
         self.transport = transport
@@ -362,7 +362,7 @@ private actor SourceRequestGate {
         if !held { held = true; return }
         let id = UUID()
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
                 else { waiters.append((id, continuation)) }
             }

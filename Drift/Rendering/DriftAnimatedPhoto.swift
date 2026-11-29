@@ -113,7 +113,8 @@ struct DriftAnimatedPhoto: UIViewRepresentable {
                     ?? (png?[kCGImagePropertyAPNGUnclampedDelayTime] as? Double)
                     ?? (png?[kCGImagePropertyAPNGDelayTime] as? Double)
                     ?? 0.1
-                durations.append(max(2, min(1_000, Int((seconds * 100).rounded()))))
+                let boundedSeconds = seconds.isFinite ? min(10, max(0.02, seconds)) : 0.1
+                durations.append(Int((boundedSeconds * 100).rounded()))
             }
             let total = durations.reduce(0, +)
             let divisor = durations.dropFirst().reduce(durations[0], gcd)

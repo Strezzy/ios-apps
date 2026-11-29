@@ -183,7 +183,9 @@ private actor BlockingPhotoWriter: PhotoWriting {
     func save(_ photo: DriftPhoto) async throws {
         capturedID = photo.id
         capturedURL = photo.fileURL
-        try await withCheckedThrowingContinuation { continuation = $0 }
+        try await withCheckedThrowingContinuation { (pending: CheckedContinuation<Void, Error>) in
+            continuation = pending
+        }
     }
     func complete() { continuation?.resume(); continuation = nil }
 }

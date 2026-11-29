@@ -41,6 +41,15 @@ final class DriftUITests: XCTestCase {
         add(attachment)
     }
 
+    private func waitForLandscape(_ landscape: Bool) {
+        let rotated = NSPredicate { [weak self] _, _ in
+            guard let frame = self?.app.frame else { return false }
+            return landscape ? frame.width > frame.height : frame.height > frame.width
+        }
+        expectation(for: rotated, evaluatedWith: app)
+        waitForExpectations(timeout: 5)
+    }
+
     func testPortraitLandscapeAndOriginalSaveFeedback() {
         launch()
         waitForPhoto()
@@ -52,11 +61,13 @@ final class DriftUITests: XCTestCase {
         attach("Drift-Home-Portrait")
 
         XCUIDevice.shared.orientation = .landscapeLeft
+        waitForLandscape(true)
         XCTAssertTrue(refresh.isHittable)
         XCTAssertTrue(save.isHittable)
         attach("Drift-Home-Landscape")
 
         XCUIDevice.shared.orientation = .portrait
+        waitForLandscape(false)
         save.tap()
         let saved = NSPredicate(format: "value == %@", "Saved")
         expectation(for: saved, evaluatedWith: save)

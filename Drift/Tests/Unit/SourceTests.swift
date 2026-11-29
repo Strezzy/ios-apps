@@ -234,7 +234,9 @@ private actor StubImageTransport: ImageDownloadTransport {
 
     func waitUntilStarted() async {
         if requestCount > 0 { return }
-        await withCheckedContinuation { startedWaiters.append($0) }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            startedWaiters.append(continuation)
+        }
     }
 
     func download(_ request: URLRequest, maximumBytes: Int64, directory: URL) async throws -> DownloadedImage {
