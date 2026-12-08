@@ -16,7 +16,7 @@ struct StoriesView: View {
             }
             if stories.isEmpty {
                 Spacer()
-                PixliEmptyState(symbol: "circle.dashed.inset.filled", title: "A little of your day", detail: "Friends' stories appear here in time order. Yours disappear after 24 hours.")
+                PixliEmptyState(symbol: "circle.dashed.inset.filled", title: "No stories yet", detail: "Friends' stories appear here in time order. Yours disappear after 24 hours.")
                 Button("Create a story", action: onCamera).buttonStyle(.glassProminent).padding(.top, 25)
                 Spacer(); Spacer()
             } else {

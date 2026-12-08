@@ -25,7 +25,7 @@ struct ChatsView: View {
             }
             if pixels.isEmpty && store.friends.isEmpty {
                 Spacer()
-                PixliEmptyState(symbol: "bubble.left.and.bubble.right", title: "Your people, right here", detail: "Add a friend or send a Pixel to Just me to try it out.")
+                PixliEmptyState(symbol: "bubble.left.and.bubble.right", title: "No Pixels yet", detail: "Add a friend or send a Pixel to Just me to try it out.")
                 Button("Add a friend", action: onFriends).buttonStyle(.glassProminent).padding(.top, 25)
                 Spacer(); Spacer()
             } else {

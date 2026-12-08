@@ -9,6 +9,7 @@ from pathlib import Path
 build = json.load(open('Build/BUILD-REPORT.json'))
 tests = json.load(open('Build/TEST-RESULTS.json'))
 server = json.load(open('Build/SERVER-TEST-RESULTS.json'))
+icons = json.load(open('Build/ICON-RENDER-STATUS.json'))
 registry = json.load(open('../app-registry.json'))
 if 'com.billy.pixli' not in registry:
     raise SystemExit('Register Pixli before publishing its release.')
@@ -16,6 +17,10 @@ release = Path('docs/RELEASE.md')
 notes = release.read_text() if release.exists() else '# Pixli 0.1.0\n\nFirst native iPhone test build.\n'
 notes += '\n## Build and checks\n\n'
 notes += f"Native arm64 Release build. {tests['passedTests']} XCTest checks passed, {tests.get('skippedTests', 0)} skipped; {server['testsRun']} mailbox checks passed. All automated checks ran afresh for this commit. The four attached interface images are native simulator screenshots.\n"
+if icons['status'] == 'passed':
+    notes += '\nApple Icon Composer successfully rendered the Default, Dark, Clear Light and Clear Dark appearances. The attached icon PNGs and ICON-RENDER-STATUS.json record the exact artwork and tool provenance.\n'
+else:
+    notes += '\nThe native icon compiled in the app. The optional Icon Composer preview renderer was unavailable, so its four appearance renders were not tested. See ICON-RENDER-STATUS.json.\n'
 notes += '\nThe IPA needs your sideloading tool to sign it. Physical iPhone camera, nearby radio delivery, screen-capture behavior, Home Screen icon appearance and installation have not been tested here. This version has not received an independent security audit.\n'
 notes += f"\nSource commit: {build['sourceCommit']}\n\nIPA SHA-256: `{build['sha256']}`\n"
 Path('Build/RELEASE-NOTES.md').write_text(notes)
@@ -23,6 +28,11 @@ PY
 PIXLI_TAG=$(python3 -c 'import json;r=json.load(open("Build/BUILD-REPORT.json"));print("pixli-"+r["version"]+"-build"+r["build"])')
 PIXLI_VERSION=$(python3 -c 'import json;r=json.load(open("Build/BUILD-REPORT.json"));print(r["version"]+" ("+r["build"]+")")')
 PIXLI_SOURCE=$(python3 -c 'import json;print(json.load(open("Build/BUILD-REPORT.json"))["sourceCommit"])')
+PIXLI_ICON_ASSETS=(Build/ICON-RENDER-STATUS.json)
+for PIXLI_RENDITION in Default Dark ClearLight ClearDark; do
+  PIXLI_RENDER="Build/Pixli-Icon-${PIXLI_RENDITION}.png"
+  if [ -f "$PIXLI_RENDER" ]; then PIXLI_ICON_ASSETS+=("$PIXLI_RENDER"); fi
+done
 if gh release view "$PIXLI_TAG" >/dev/null 2>&1; then
   # An interrupted catalog update may be retried; a published binary is immutable.
   PIXLI_EXISTING=$(mktemp -d)
@@ -37,6 +47,7 @@ else
     Build/BUILD-REPORT.json Build/VALIDATION-REPORT.json Build/TEST-RESULTS.json \
     Build/SERVER-TEST-RESULTS.json Build/SHA256SUMS.txt Build/Pixli-Icon.png \
     Build/Pixli-Camera.png Build/Pixli-Chats.png Build/Pixli-Stories.png Build/Pixli-Viewer.png \
+    "${PIXLI_ICON_ASSETS[@]}" \
     --target "$PIXLI_SOURCE" --title "Pixli $PIXLI_VERSION" \
     --notes-file Build/RELEASE-NOTES.md --draft
 fi

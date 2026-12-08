@@ -77,7 +77,11 @@ struct PixelViewer: View {
         .task {
             guard payload == nil, !finished else { return }
             guard !isCaptured || !protectsSession else { error = "Stop screen sharing or recording before opening a disappearing Pixel."; return }
-            do { payload = try store.beginViewing(pixel.id) }
+            do {
+                payload = try store.beginViewing(pixel.id)
+                // Story expiry is absolute, even when a damaged video never presents a frame.
+                if pixel.isStory { startTimer() }
+            }
             catch { self.error = error.localizedDescription; store.lastError = error.localizedDescription }
         }
         .onChange(of: scenePhase) { _, phase in if phase != .active && protectsSession { close() } }
@@ -88,7 +92,8 @@ struct PixelViewer: View {
         .onDisappear { finish() }
         .confirmationDialog("Delete this Pixel?", isPresented: $showDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
-                do { try store.delete(pixel.id); close() } catch { self.error = error.localizedDescription }
+                do { try store.delete(pixel.id); close() }
+                catch { store.lastError = error.localizedDescription; close() }
             }
         } message: { Text("This removes your copy from Pixli. Copies saved outside the app are separate.") }
     }
@@ -111,7 +116,7 @@ struct PixelViewer: View {
         expirationTask?.cancel(); expirationTask = nil
         if payload != nil {
             do { try store.finishViewing(pixel.id) }
-            catch { self.error = error.localizedDescription }
+            catch { self.error = error.localizedDescription; store.lastError = error.localizedDescription }
         }
         payload = nil
         if pixel.isStory {

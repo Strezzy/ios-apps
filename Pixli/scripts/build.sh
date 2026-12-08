@@ -19,3 +19,4 @@ PY
     exit 1
   }
 python3 scripts/package.py
+python3 scripts/render_icons.py

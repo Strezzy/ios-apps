@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / 'Build'
 APP = BUILD / 'Device/Build/Products/Release-iphoneos/Pixli.app'
 SCREENSHOTS = ['Pixli-Camera', 'Pixli-Chats', 'Pixli-Stories', 'Pixli-Viewer']
+ICON_RENDITIONS = ['Default', 'Dark', 'ClearLight', 'ClearDark']
 
 
 def require(condition, message):
@@ -80,6 +81,25 @@ def package_ipa():
     print(json.dumps(report, indent=2))
 
 
+def verify_icon_renders():
+    report = json.loads((BUILD / 'ICON-RENDER-STATUS.json').read_text())
+    require(report['sourceCommit'] == source_commit(), 'Icon render evidence belongs to a different source commit.')
+    require(report['status'] in ['passed', 'unavailable'], 'Native icon rendering failed.')
+    document = ROOT / 'Resources/Pixli.icon'
+    actual = {str(file.relative_to(document)): digest(file) for file in sorted(document.rglob('*')) if file.is_file()}
+    require(report['inputFilesSHA256'] == actual, 'Icon artwork changed after rendering.')
+    for rendition in ICON_RENDITIONS:
+        output = BUILD / f'Pixli-Icon-{rendition}.png'
+        if report['status'] == 'passed':
+            record = report['renders'].get(rendition)
+            require(record is not None and output.is_file(), f'Missing native icon rendition: {rendition}')
+            require(record['exitCode'] == 0 and (record['width'], record['height']) == (1024, 1024), 'Unexpected renderer output.')
+            require(output.stat().st_size == record['bytes'] and digest(output) == record['sha256'], f'Icon render changed: {rendition}')
+        else:
+            require(not output.exists(), 'Stale icon render exists despite unavailable renderer.')
+    return report
+
+
 def verify_validation():
     build = json.loads((BUILD / 'BUILD-REPORT.json').read_text())
     tests = json.loads((BUILD / 'TEST-RESULTS.json').read_text())
@@ -98,6 +118,7 @@ def verify_validation():
     require('PixelCryptoTests' in test_log and 'PixelStoreTests' in test_log, 'Expected cryptography and storage test suites were not executed.')
     require(server['sourceCommit'] == build['sourceCommit'], 'Mailbox evidence belongs to a different commit.')
     require(server['successful'] and server['testsRun'] >= 1 and not server['failures'] and not server['errors'], 'Mailbox tests did not succeed.')
+    verify_icon_renders()
     for name in SCREENSHOTS:
         file = BUILD / (name + '.png')
         require(file.is_file() and file.stat().st_size > 10000, f'Missing native screenshot: {name}')
@@ -107,6 +128,7 @@ def verify_validation():
 
 def record_validation():
     build, tests, server = verify_validation()
+    icons = verify_icon_renders()
     report = {
         'sourceCommit': build['sourceCommit'],
         'version': build['version'],
@@ -121,6 +143,9 @@ def record_validation():
         'mailboxTestFailures': server['failures'],
         'mailboxTestErrors': server['errors'],
         'nativeScreenshots': [name + '.png' for name in SCREENSHOTS],
+        'nativeIconRenders': icons['status'],
+        'nativeIconRenditions': list(icons['renders']),
+        'nativeIconRenderScope': icons['scope'],
         'simulatorScope': 'Cryptographic and storage behavior, app navigation, media viewing and the UI interactions exercised by Tests/UI. Fixtures are isolated from the release app.',
         'physicalDeviceValidation': build['physicalDeviceValidation'],
         'securityAssessment': build['securityAssessment']
@@ -149,7 +174,10 @@ def package_deliverables():
     shutil.copyfile(icon, BUILD / 'Pixli-Icon.png')
     deliverables = ['Pixli.ipa', 'Pixli-Source.zip', 'Pixli-XcodeProject.zip', 'Pixli-Icon.png',
                     'BUILD-REPORT.json', 'VALIDATION-REPORT.json', 'TEST-RESULTS.json', 'SERVER-TEST-RESULTS.json',
+                    'ICON-RENDER-STATUS.json',
                     *[name + '.png' for name in SCREENSHOTS]]
+    deliverables.extend(f'Pixli-Icon-{rendition}.png' for rendition in ICON_RENDITIONS
+                        if (BUILD / f'Pixli-Icon-{rendition}.png').is_file())
     (BUILD / 'SHA256SUMS.txt').write_text(''.join(digest(BUILD / name) + '  ' + name + '\n' for name in deliverables))
     print('Packaged IPA, complete source, ready-to-open Xcode project, native screenshots and checksums.')
 
