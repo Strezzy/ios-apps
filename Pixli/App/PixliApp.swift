@@ -65,7 +65,8 @@ struct PixliRootView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            PixliBackground()
+            if page == .camera { Color.black.ignoresSafeArea() }
+            else { PixliBackground() }
             TabView(selection: $page) {
                 StoriesView(onOpen: { viewedPixel = $0 }, onCamera: { go(.camera) }, onFriends: { showFriends = true })
                     .tag(PixliPage.stories)
@@ -79,6 +80,7 @@ struct PixliRootView: View {
             navigation
                 .padding(.horizontal, 55).padding(.bottom, 12)
         }
+        .preferredColorScheme(page == .camera ? .dark : nil)
         .sheet(isPresented: $showSettings) { SettingsView() }
         .overlay {
             if scenePhase != .active {
