@@ -1,0 +1,65 @@
+name: Build, check and publish Pixli
+
+on:
+  push:
+    branches: [main, 'pixli/**']
+    paths: ['Pixli/**', '.github/workflows/pixli.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: pixli-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: Pixli
+
+jobs:
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate release scripts
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+          python3 -m py_compile scripts/*.py Server/*.py
+      - name: Install project generator
+        run: command -v xcodegen || brew install xcodegen
+      - name: Build the native arm64 iPhone app
+        run: bash scripts/build.sh
+      - name: Run fresh cryptography, storage, mailbox and interface checks
+        timeout-minutes: 15
+        run: bash scripts/validate.sh
+      - name: Package complete source, Xcode project and screenshots
+        run: python3 scripts/package.py --deliverables
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Pixli-Build-and-Checks
+          path: |
+            Pixli/Build/*.ipa
+            Pixli/Build/*.zip
+            Pixli/Build/*.json
+            Pixli/Build/*.txt
+            Pixli/Build/*.log
+            Pixli/Build/*.png
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('Pixli/Build/Screenshots/**') != ''
+        with:
+          name: Pixli-Native-Screenshots
+          path: Pixli/Build/Screenshots
+          retention-days: 30
+      - name: Publish Pixli and refresh the app source
+        if: success() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/publish.sh

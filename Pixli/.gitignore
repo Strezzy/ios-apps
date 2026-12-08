@@ -1,0 +1,6 @@
+Build/
+Pixli.xcodeproj/
+Resources/Info.plist
+__pycache__/
+*.pyc
+.DS_Store

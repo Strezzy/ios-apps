@@ -1,0 +1,14 @@
+{$PIXLI_HOST} {
+    # Access logging is deliberately not enabled. Do not add logs with paths,
+    # authorization headers, or bodies to a privacy-sensitive deployment.
+    request_body {
+        max_size 33MB
+    }
+    reverse_proxy mailbox:8080
+    header {
+        Cache-Control "no-store"
+        X-Content-Type-Options "nosniff"
+        Strict-Transport-Security "max-age=31536000"
+        -Server
+    }
+}

@@ -102,5 +102,13 @@
     "icon": "Drift.png",
     "category": "photo-video",
     "tintColor": "#8BE1D2"
+  },
+  "com.billy.pixli": {
+    "name": "Pixli",
+    "subtitle": "Private Pixels · First preview",
+    "localizedDescription": "A camera-first iPhone messenger with native Liquid Glass controls, photos and short videos, 1–10 second and until-closed Pixels, permanent original-quality saves, and chronological 24-hour stories. Exchange and verify invitations for encrypted nearby sharing while both apps are open, or configure your own HTTPS mailbox for foreground internet delivery. Just me lets you test on one phone. No ads, recommendation feed or analytics SDK. Development preview: messaging protocol is not independently audited, no public server or push service is deployed, and the experimental screenshot shield needs physical-device verification. Unsigned IPA for your existing sideloading setup.",
+    "icon": "pixli.png",
+    "category": "social",
+    "tintColor": "#00B6EF"
   }
 }

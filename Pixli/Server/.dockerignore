@@ -1,0 +1,6 @@
+.env
+.env.*
+data
+*.sqlite*
+__pycache__
+test_*.py

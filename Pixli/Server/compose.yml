@@ -1,0 +1,36 @@
+services:
+  mailbox:
+    build: .
+    restart: unless-stopped
+    environment:
+      PIXLI_REGISTRATION_TOKEN: ${PIXLI_REGISTRATION_TOKEN:?Set a random registration token}
+    volumes:
+      - mailbox-data:/data
+    networks: [private]
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    pids_limit: 64
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ['443:443', '443:443/udp', '80:80']
+    environment:
+      PIXLI_HOST: ${PIXLI_HOST:?Set your relay domain}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [private]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+networks:
+  private:
+volumes:
+  mailbox-data:
+  caddy-data:
+  caddy-config:

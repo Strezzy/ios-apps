@@ -1,0 +1,95 @@
+name: Pixli
+options:
+  bundleIdPrefix: com.billy
+  deploymentTarget:
+    iOS: '26.0'
+  xcodeVersion: '27.1'
+  fileTypes:
+    icon:
+      file: true
+      buildPhase: resources
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: '0.1.0'
+    CURRENT_PROJECT_VERSION: '1'
+    TARGETED_DEVICE_FAMILY: '1'
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    ENABLE_APP_INTENTS_METADATA_EXTRACTION: NO
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+targets:
+  Pixli:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Core
+      - Camera
+      - Transport
+      - path: Resources
+        excludes: [Info.plist]
+    info:
+      path: Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Pixli
+        CFBundleName: Pixli
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        NSCameraUsageDescription: Take photos and videos, or scan a friend's Pixli code.
+        NSMicrophoneUsageDescription: Include sound in videos you choose to record.
+        NSPhotoLibraryAddUsageDescription: Save an original photo or video when its sender allows permanent storage.
+        NSLocalNetworkUsageDescription: Find nearby Pixli friends and exchange encrypted Pixels directly.
+        NSBonjourServices: [_pixli-share._tcp, _pixli-share._udp]
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSupportsIndirectInputEvents: true
+        CADisableMinimumFrameDurationOnPhone: true
+        UIFileSharingEnabled: false
+        LSSupportsOpeningDocumentsInPlace: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.billy.pixli
+        ASSETCATALOG_COMPILER_APPICON_NAME: Pixli
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: NO
+        ENABLE_TESTABILITY: YES
+  PixliTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/Unit]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.billy.pixli.tests
+    dependencies:
+      - target: Pixli
+  PixliUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/UI]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.billy.pixli.uitests
+        TEST_TARGET_NAME: Pixli
+    dependencies:
+      - target: Pixli
+schemes:
+  Pixli:
+    build:
+      targets:
+        Pixli: all
+    test:
+      commandLineArguments:
+        --ui-testing: true
+      targets:
+        - name: PixliTests
+          parallelizable: false
+        - name: PixliUITests
+          parallelizable: false

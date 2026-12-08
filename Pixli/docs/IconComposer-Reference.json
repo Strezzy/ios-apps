@@ -1,0 +1,81 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "display-p3:0.48235,0.60392,0.99608,1.00000",
+      "srgb:0.29412,0.47843,0.93725,1.00000"
+    ]
+  },
+  "groups": [
+    {
+      "blend-mode": "normal",
+      "blur-material": 0.5,
+      "layers": [
+        {
+          "fill-specializations": [
+            { "value": "automatic" },
+            {
+              "appearance": "dark",
+              "value": { "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000" }
+            }
+          ],
+          "glass": true,
+          "hidden": false,
+          "image-name": "landmarks-app-icon-layer-5.svg",
+          "name": "landmarks-app-icon-layer-5",
+          "opacity": 0.8
+        }
+      ],
+      "lighting": "individual",
+      "shadow": { "kind": "neutral", "opacity": 0.5 },
+      "specular": false,
+      "translucency": { "enabled": true, "value": 0.5 }
+    },
+    {
+      "blend-mode": "normal",
+      "hidden": false,
+      "layers": [
+        {
+          "fill": "automatic",
+          "glass": true,
+          "hidden": false,
+          "image-name": "landmarks-app-icon-layer-4.svg",
+          "name": "landmarks-app-icon-layer-4",
+          "opacity": 1
+        },
+        {
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:1.00000,0.80000,0.00000,1.00000",
+              "extended-srgb:1.00000,0.55294,0.15686,1.00000"
+            ]
+          },
+          "image-name": "landmarks-app-icon-layer-3.svg",
+          "name": "landmarks-app-icon-layer-3"
+        },
+        { "image-name": "landmarks-app-icon-layer-2.svg", "name": "landmarks-app-icon-layer-2" }
+      ],
+      "lighting": "individual",
+      "shadow": { "kind": "neutral", "opacity": 0.5 },
+      "translucency": { "enabled": false, "value": 0.5 }
+    },
+    {
+      "blur-material": 0.5,
+      "layers": [
+        {
+          "fill-specializations": [
+            { "value": { "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000" } },
+            { "appearance": "dark", "value": { "solid": "srgb:1.00000,1.00000,1.00000,1.00000" } }
+          ],
+          "hidden": false,
+          "image-name": "landmarks-app-icon-layer-1.svg",
+          "name": "landmarks-app-icon-layer-1",
+          "opacity": 0.8
+        }
+      ],
+      "shadow": { "kind": "neutral", "opacity": 0.5 },
+      "specular": false,
+      "translucency": { "enabled": true, "value": 0.5 }
+    }
+  ],
+  "supported-platforms": { "circles": ["watchOS"], "squares": "shared" }
+}

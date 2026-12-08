@@ -1,0 +1,58 @@
+{
+  "fill": {
+    "solid": "srgb:0.96000,0.98000,1.00000,1.00000"
+  },
+  "fill-specializations": [
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.02500,0.03500,0.06500,1.00000"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Pixie",
+      "layers": [
+        {
+          "image-name": "Pixie.svg",
+          "name": "Pixie",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.00000,0.56000,0.96000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.00000,0.71000,0.94000,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "image-name": "Highlight.svg",
+          "name": "Eye highlight",
+          "glass": false,
+          "fill": {
+            "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+          }
+        }
+      ],
+      "lighting": "individual",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.14
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
