@@ -35,7 +35,7 @@ jobs:
       - name: Build the native arm64 iPhone app
         run: bash scripts/build.sh
       - name: Run fresh cryptography, storage, mailbox and interface checks
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: bash scripts/validate.sh
       - name: Package complete source, Xcode project and screenshots
         run: python3 scripts/package.py --deliverables

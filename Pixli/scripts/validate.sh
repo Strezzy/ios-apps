@@ -60,7 +60,7 @@ try:
             subprocess.run(['xcrun', 'simctl', 'boot', device], stdout=log,
                            stderr=subprocess.STDOUT, timeout=30, check=False)
         subprocess.run(['xcrun', 'simctl', 'bootstatus', device, '-b'], stdout=log,
-                       stderr=subprocess.STDOUT, timeout=180, check=True)
+                       stderr=subprocess.STDOUT, timeout=360, check=True)
 except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
     print(f'Simulator startup failed: {error}')
     print(path.read_text(errors='replace')[-10000:])
