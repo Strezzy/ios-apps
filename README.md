@@ -19,6 +19,7 @@ I'm Strezzy. These are passion projects I build for myself and share here for fr
 | <img src="https://raw.githubusercontent.com/Strezzy/ios-apps/main/assets/Orbit.png" width="44" alt=""/> **Orbit** — Spatial videos, with a little more depth | 1.0 (1) | [Download IPA](https://github.com/Strezzy/ios-apps/releases/download/orbit-1.0-build1/Orbit.ipa) | iOS 26.0+ |
 | <img src="https://raw.githubusercontent.com/Strezzy/ios-apps/main/assets/Glint.png" width="44" alt=""/> **Glint** — Highest-quality video downloader | 0.1.0 (9.1) | [Download IPA](https://github.com/Strezzy/ios-apps/releases/download/glint-0.1.0-build9.1/Glint-LiveContainer.ipa) | iOS 17.0+ |
 | <img src="https://raw.githubusercontent.com/Strezzy/ios-apps/main/assets/Drift.png" width="44" alt=""/> **Drift** — A window into random images | 1.1.0 (2) | [Download IPA](https://github.com/Strezzy/ios-apps/releases/download/drift-1.1.0-build2/Drift.ipa) | iOS 26.0+ |
+| <img src="https://raw.githubusercontent.com/Strezzy/ios-apps/main/assets/pixli.png" width="44" alt=""/> **Pixli** — Private Pixels · First preview | 0.1.0 (1) | [Download IPA](https://github.com/Strezzy/ios-apps/releases/download/pixli-0.1.0-build1/Pixli.ipa) | iOS 26.0+ |
 
 The number in parentheses is the build number. If the version number stays the same, a higher build number means a newer update. You can read what's changed on the [releases page](https://github.com/Strezzy/ios-apps/releases).
 
@@ -81,6 +82,10 @@ Save Instagram Reels and videos at the highest available resolution, preferring 
 ### Drift
 
 Discover random images from Imgur and eight optional image hosts in a minimal native iPhone viewer. Choose sources in the small top settings menu; a logo and name identify each displayed image. Ordinary HTTPS pages, public XML sitemaps and direct image files only—no image-service APIs, keys or accounts. Automatic failover keeps the current image visible while another enabled source is tried. Liquid Glass controls, gentle Metal transitions, zoom, swipe history, animated previews and original-file saving to Photos. Source availability varies; ImgBB and Postimages use limited public collection pools, and currently unavailable hosts are skipped. Requires iOS 26 or later.
+
+### Pixli
+
+A camera-first iPhone messenger with native Liquid Glass controls, photos and short videos, 1–10 second and until-closed Pixels, permanent original-quality saves, and chronological 24-hour stories. Exchange and verify invitations for encrypted nearby sharing while both apps are open, or configure your own HTTPS mailbox for foreground internet delivery. Just me lets you test on one phone. No ads, recommendation feed or analytics SDK. Development preview: messaging protocol is not independently audited, no public server or push service is deployed, and the experimental screenshot shield needs physical-device verification. Unsigned IPA for your existing sideloading setup.
 
 ## Add my apps to LiveContainer
 
