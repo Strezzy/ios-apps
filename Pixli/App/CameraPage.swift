@@ -104,7 +104,7 @@ struct CameraPage: View {
                 Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
                     .buttonStyle(.glass)
             } else {
-                Text(camera.phase == .unavailable ? "Camera unavailable" : "Your next Pixel starts here")
+                Text(camera.phase == .unavailable ? "Camera unavailable" : "Camera preview")
                     .font(.subheadline).foregroundStyle(.white.opacity(0.6))
             }
         }.offset(y: -35)

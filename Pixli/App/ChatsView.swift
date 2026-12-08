@@ -67,6 +67,7 @@ struct ChatsView: View {
 }
 
 struct PixelRow: View {
+    @EnvironmentObject private var store: PixelStore
     let pixel: StoredPixel
     private var opened: Bool { pixel.state == .opened }
     private var stateText: String {
@@ -83,7 +84,8 @@ struct PixelRow: View {
             PixliAvatar(name: pixel.senderName, size: 51)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(pixel.outgoing ? "You" : pixel.senderName).font(.system(size: 16, weight: opened ? .medium : .semibold))
+                    Text(pixel.outgoing ? "To \(store.friends.first(where: { $0.id == pixel.recipientID })?.card.displayName ?? "friend")" : pixel.senderName)
+                        .font(.system(size: 16, weight: opened ? .medium : .semibold))
                     Spacer()
                     Text(pixel.createdAt, style: .time).font(.caption2).foregroundStyle(.tertiary)
                 }

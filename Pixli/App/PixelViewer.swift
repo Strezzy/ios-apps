@@ -78,7 +78,7 @@ struct PixelViewer: View {
             guard payload == nil, !finished else { return }
             guard !isCaptured || !protectsSession else { error = "Stop screen sharing or recording before opening a disappearing Pixel."; return }
             do { payload = try store.beginViewing(pixel.id) }
-            catch { self.error = error.localizedDescription }
+            catch { self.error = error.localizedDescription; store.lastError = error.localizedDescription }
         }
         .onChange(of: scenePhase) { _, phase in if phase != .active && protectsSession { close() } }
         .onChange(of: isCaptured) { _, captured in if captured && protectsSession { close() } }

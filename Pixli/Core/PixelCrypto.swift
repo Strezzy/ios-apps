@@ -158,7 +158,8 @@ final class PixelCrypto {
               receipt.signature.count == 64 else { throw PixliError.invalidReceipt }
         try Self.validateTimes(created: receipt.body.createdMilliseconds, expires: receipt.body.expiresMilliseconds, now: now)
         let key = try Curve25519.Signing.PublicKey(rawRepresentation: sender.signingPublicKey)
-        guard key.isValidSignature(receipt.signature, for: Self.receiptDomain + PixelCoding.encoder.encode(receipt.body)) else { throw PixliError.invalidSignature }
+        let signedBody = try PixelCoding.encoder.encode(receipt.body)
+        guard key.isValidSignature(receipt.signature, for: Self.receiptDomain + signedBody) else { throw PixliError.invalidSignature }
         return receipt.body.messageID
     }
 

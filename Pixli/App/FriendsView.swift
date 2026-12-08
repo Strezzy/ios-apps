@@ -26,15 +26,15 @@ struct FriendsView: View {
                         ShareLink(item: store.identity.invitation) { Label("Share invitation", systemImage: "square.and.arrow.up") }.buttonStyle(.glass)
                     }.frame(maxWidth: .infinity).padding(.vertical, 16)
                 }.listRowBackground(Color.clear)
-                Section("Add a friend") {
+                Section {
                     Button { scanning = true } label: { Label("Scan their code", systemImage: "qrcode.viewfinder") }
                     TextField("Paste a Pixli invitation", text: $invitation, axis: .vertical)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().lineLimit(1...3)
                         .accessibilityIdentifier("pixli.invitation")
                     Button("Review invitation") { review(invitation) }.disabled(invitation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                } footer: { Text("Exchange invitations both ways. Compare the code with your friend before connecting.") }
+                } header: { Text("Add a friend") } footer: { Text("Exchange invitations both ways. Compare the code with your friend before connecting.") }
                 if let candidate {
-                    Section("Confirm \(candidate.displayName)") {
+                    Section {
                         Text(candidate.shortFingerprint).font(.system(.body, design: .monospaced)).textSelection(.enabled)
                         Toggle("The codes match", isOn: $codesMatch)
                         Button("Add friend") {
@@ -44,7 +44,7 @@ struct FriendsView: View {
                                 PixliTheme.haptic()
                             } catch { self.error = error.localizedDescription }
                         }.disabled(!codesMatch)
-                    } footer: { Text("Check this code on your friend's phone or through a channel you already trust. Names alone don't verify a person.") }
+                    } header: { Text("Confirm \(candidate.displayName)") } footer: { Text("Check this code on your friend's phone or through a channel you already trust. Names alone don't verify a person.") }
                 }
                 Section {
                     Toggle("Nearby sharing", isOn: Binding(get: { messenger.nearbyEnabled }, set: { $0 ? messenger.startNearby() : messenger.stopNearby() }))
