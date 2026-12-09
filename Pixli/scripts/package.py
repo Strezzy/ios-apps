@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / 'Build'
 APP = BUILD / 'Device/Build/Products/Release-iphoneos/Pixli.app'
 SCREENSHOTS = ['Pixli-Camera', 'Pixli-Chats', 'Pixli-Stories', 'Pixli-Viewer',
-               'Pixli-MyChat', 'Pixli-Composer', 'Pixli-StoryViewer', 'Pixli-NativeTabs']
+               'Pixli-MyChat', 'Pixli-Composer', 'Pixli-StoryViewer', 'Pixli-NativeTabs',
+               'Pixli-Inbox-Pills', 'Pixli-Pinned-Chats']
 ICON_RENDITIONS = ['Default', 'Dark', 'ClearLight', 'ClearDark']
 
 
@@ -115,11 +116,11 @@ def verify_validation():
     require('** BUILD SUCCEEDED **' in (BUILD / 'device-build.log').read_text(), 'Native release build did not succeed.')
     test_log = (BUILD / 'test.log').read_text(errors='replace')
     require('** TEST SUCCEEDED **' in test_log, 'Fresh XCTest run did not succeed.')
-    require(tests.get('failedTests') == 0 and tests.get('passedTests', 0) >= 44
+    require(tests.get('failedTests') == 0 and tests.get('passedTests', 0) >= 66
             and tests.get('skippedTests', 0) == 0, 'XCTest summary has failures, skipped tests or too few executed tests.')
     for suite in ['CameraRecordingRequestTests', 'ChatThreadsTests', 'MediaPipelineTests',
                   'PixelCryptoTests', 'PixelStoreTests', 'RelayValidationTests',
-                  'ShutterPressTests', 'StorySequenceTests', 'PixliUITests']:
+                  'ShutterPressTests', 'StorySequenceTests', 'ProfileTests', 'InboxPreviewTests', 'PixliUITests']:
         require(suite in test_log, f'Expected test suite was not executed: {suite}')
     require(server['sourceCommit'] == build['sourceCommit'], 'Mailbox evidence belongs to a different commit.')
     require(server['successful'] and server['testsRun'] >= 13 and not server['failures']

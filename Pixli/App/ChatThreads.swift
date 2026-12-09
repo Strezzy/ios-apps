@@ -7,30 +7,54 @@ struct ChatThreadSummary: Identifiable {
     let friend: Friend?
     let latest: StoredPixel?
     let count: Int
+    let unreadMediaCount: Int
+    let unreadTextCount: Int
+    let newestUnreadKind: PixelKind?
+    let newestPhoto: StoredPixel?
+    let latestReceivedText: StoredPixel?
     var isSelf: Bool { id == Self.selfID }
+    var isPinned: Bool { friend?.isPinned == true }
+    var hasUnreadMedia: Bool { unreadMediaCount > 0 }
+    var hasUnreadText: Bool { unreadTextCount > 0 }
 }
 
 /// A self-conversation is a durable view of the existing local Pixel records,
 /// not a second copy of each message or a synthetic network friend.
 enum ChatThreads {
-    static func summaries(identity: PeerCard, friends: [Friend], pixels: [StoredPixel], query: String = "") -> [ChatThreadSummary] {
+    static func summaries(identity: PeerCard, friends: [Friend], pixels: [StoredPixel], query: String = "", now: Date = Date()) -> [ChatThreadSummary] {
         let selfPixels = messages(threadID: ChatThreadSummary.selfID, identityID: identity.id, pixels: pixels)
-        let own = ChatThreadSummary(id: ChatThreadSummary.selfID, title: "My chat", friend: nil,
-                                    latest: selfPixels.last, count: selfPixels.count)
+        let own = summary(id: ChatThreadSummary.selfID, title: "My chat", friend: nil, pixels: selfPixels, now: now)
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var others = friends.filter { needle.isEmpty || $0.card.displayName.localizedCaseInsensitiveContains(needle) }.map { friend in
             let threadPixels = Self.messages(threadID: friend.id, identityID: identity.id, pixels: pixels)
-            return ChatThreadSummary(id: friend.id, title: friend.card.displayName, friend: friend,
-                                     latest: threadPixels.last, count: threadPixels.count)
+            return summary(id: friend.id, title: friend.card.displayName, friend: friend, pixels: threadPixels, now: now)
         }
         others.sort {
+            if $0.isPinned != $1.isPinned { return $0.isPinned }
+            if let firstPin = $0.friend?.pinnedAt, let secondPin = $1.friend?.pinnedAt, firstPin != secondPin {
+                return firstPin > secondPin
+            }
             let first = $0.latest?.createdAt ?? .distantPast
             let second = $1.latest?.createdAt ?? .distantPast
             if first != second { return first > second }
-            return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+            let names = $0.title.localizedCaseInsensitiveCompare($1.title)
+            if names != .orderedSame { return names == .orderedAscending }
+            return $0.id < $1.id
         }
-        // Keep My chat reachable even when the contact list is empty or filtered.
-        return [own] + others
+        // Pins lead the inbox; My chat remains visible even with no matching friends.
+        return others.filter(\.isPinned) + [own] + others.filter { !$0.isPinned }
+    }
+
+    private static func summary(id: String, title: String, friend: Friend?, pixels: [StoredPixel], now: Date) -> ChatThreadSummary {
+        let eligible = pixels.filter { $0.canOpenInChat(at: now) }
+        // Local saves are sent to yourself, so they do not create received-message badges.
+        let unread = id == ChatThreadSummary.selfID ? [] : eligible.filter { $0.isUnreadInChat(at: now) }
+        return ChatThreadSummary(id: id, title: title, friend: friend, latest: pixels.last, count: pixels.count,
+                                 unreadMediaCount: unread.filter { $0.kind != .text }.count,
+                                 unreadTextCount: unread.filter { $0.kind == .text }.count,
+                                 newestUnreadKind: unread.last?.kind,
+                                 newestPhoto: eligible.last { $0.kind == .photo && $0.openedAt == nil },
+                                 latestReceivedText: eligible.last { $0.kind == .text })
     }
 
     static func messages(threadID: String, identityID: String, pixels: [StoredPixel]) -> [StoredPixel] {
@@ -47,8 +71,7 @@ enum ChatThreads {
     }
 
     static func canOpen(_ pixel: StoredPixel, now: Date = Date()) -> Bool {
-        guard !pixel.outgoing, pixel.state == .available, !pixel.isStory else { return false }
-        return pixel.lifetime.isPermanent || pixel.expiresAt > now
+        pixel.canOpenInChat(at: now)
     }
 
     static func kindTitle(_ pixel: StoredPixel) -> String {

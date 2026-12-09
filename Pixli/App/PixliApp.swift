@@ -107,7 +107,8 @@ struct PixliRootView: View {
                 Tab(value: PixliPage.chats) {
                     ChatsView(onOpen: { viewedPixel = $0 }, onFriends: { showFriends = true },
                               onCamera: { openCamera(recipient: $0, story: false) },
-                              onConversationChanged: { conversationOpen = $0 })
+                              onConversationChanged: { conversationOpen = $0 },
+                              previewsEnabled: page == .chats && !viewingMedia && !showFriends && !showSettings && notice == nil)
                         .contentShape(Rectangle()).simultaneousGesture(pageSwipe)
                         .toolbar(hideTabs ? .hidden : .visible, for: .tabBar)
                 } label: { tabLabel(.chats) }

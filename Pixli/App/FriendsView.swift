@@ -66,7 +66,7 @@ struct FriendsView: View {
                         ForEach(store.friends) { friend in
                             Button { selection = friend } label: {
                                 HStack(spacing: 12) {
-                                    PixliAvatar(name: friend.card.displayName, size: 39)
+                                    PixliAvatar(name: friend.card.displayName, size: 39, imageData: friend.card.avatarJPEG)
                                     Text(friend.card.displayName).foregroundStyle(.primary)
                                     Spacer()
                                     Image(systemName: "checkmark.seal").foregroundStyle(PixliTheme.cyan)
@@ -111,7 +111,7 @@ private struct FriendDetailView: View {
         NavigationStack {
             Form {
                 Section {
-                    HStack { Spacer(); PixliAvatar(name: friend.card.displayName, size: 78); Spacer() }.listRowBackground(Color.clear)
+                    HStack { Spacer(); PixliAvatar(name: friend.card.displayName, size: 78, imageData: friend.card.avatarJPEG); Spacer() }.listRowBackground(Color.clear)
                     LabeledContent("Name", value: friend.card.displayName)
                     Text(friend.card.shortFingerprint).font(.system(.body, design: .monospaced)).textSelection(.enabled)
                 }

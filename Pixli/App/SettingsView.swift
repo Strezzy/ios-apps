@@ -1,14 +1,18 @@
 import SwiftUI
+import PhotosUI
 
 struct SettingsView: View {
     @EnvironmentObject private var store: PixelStore
     @EnvironmentObject private var messenger: Messenger
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("pixli.experimentalCaptureShield") private var captureShield = false
     @AppStorage("pixli.hidePermanentNotice") private var hidePermanentNotice = false
     @State private var name = ""
     @State private var showFriends = false
     @State private var error: String?
+    @State private var photoSelection: PhotosPickerItem?
+    @State private var photoTask: Task<Void, Never>?
+    @State private var photoRequestID: UUID?
+    @State private var importingPhoto = false
     var body: some View {
         NavigationStack {
             Form {
@@ -19,10 +23,29 @@ struct SettingsView: View {
                         Text("pixli").font(.system(size: 30, weight: .bold, design: .rounded)).tracking(-1.2)
                     }.frame(maxWidth: .infinity).padding(.vertical, 12)
                 }.listRowBackground(Color.clear)
-                Section("You") {
+                Section {
+                    HStack(spacing: 15) {
+                        PixliAvatar(name: store.identity.displayName, size: 58, isSelf: true, imageData: store.identity.avatarJPEG)
+                        PhotosPicker(selection: $photoSelection, matching: .images, preferredItemEncoding: .current) {
+                            HStack {
+                                Text(importingPhoto ? "Preparing photo…" : "Change profile photo")
+                                if importingPhoto { ProgressView() }
+                            }
+                        }
+                        .disabled(importingPhoto)
+                        .accessibilityIdentifier("pixli.profile.photo")
+                    }.padding(.vertical, 4)
+                    if store.identity.avatarJPEG != nil {
+                        Button("Remove profile photo", role: .destructive) {
+                            cancelPhotoImport()
+                            do { try store.updateAvatar(nil) } catch { self.error = error.localizedDescription }
+                        }.accessibilityIdentifier("pixli.profile.removePhoto")
+                    }
                     TextField("Your name", text: $name).submitLabel(.done).onSubmit(saveName)
                         .accessibilityIdentifier("pixli.profile.name")
-                    Button { saveName(); showFriends = true } label: { Label("Friends & invitation", systemImage: "person.2") }
+                    Button { saveName(); if error == nil { showFriends = true } } label: { Label("Friends & invitation", systemImage: "person.2") }
+                } header: { Text("You") } footer: {
+                    Text("Your name and profile photo update for friends with your next Pixel.")
                 }
                 Section("Sharing") {
                     Toggle("Nearby sharing", isOn: Binding(get: { messenger.nearbyEnabled }, set: { $0 ? messenger.startNearby() : messenger.stopNearby() }))
@@ -39,9 +62,8 @@ struct SettingsView: View {
                 }
                 Section {
                     Toggle("Show Permanent reminder", isOn: Binding(get: { !hidePermanentNotice }, set: { hidePermanentNotice = !$0 }))
-                    Toggle("Experimental photo shield", isOn: $captureShield)
                 } header: { Text("Privacy") } footer: {
-                    Text("The photo shield tests protected rendering for disappearing photos. Results vary by iOS version and need testing on your phone. Ordinary screenshot detection happens after capture; no app can stop a second camera.")
+                    Text("Disappearing Pixels and Stories close during screen recording or sharing. iOS reports individual screenshots after capture, so Pixli cannot replace the saved screenshot.")
                 }
                 Section {
                     NavigationLink("How privacy works") { PrivacyDetailsView() }
@@ -52,6 +74,8 @@ struct SettingsView: View {
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { saveName(); if error == nil { dismiss() } } } }
             .onAppear { name = store.identity.displayName }
+            .onChange(of: photoSelection) { _, item in if let item { importPhoto(item) } }
+            .onDisappear { cancelPhotoImport() }
             .sheet(isPresented: $showFriends) { FriendsView() }
             .alert("Couldn't save", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") { error = nil }
@@ -66,6 +90,34 @@ struct SettingsView: View {
     private func saveName() {
         guard name != store.identity.displayName else { return }
         do { try store.updateDisplayName(name) } catch { self.error = error.localizedDescription }
+    }
+    private func importPhoto(_ item: PhotosPickerItem) {
+        cancelPhotoImport()
+        let token = UUID()
+        photoRequestID = token; importingPhoto = true
+        photoTask = Task { @MainActor in
+            defer {
+                if photoRequestID == token {
+                    importingPhoto = false; photoSelection = nil; photoRequestID = nil; photoTask = nil
+                }
+            }
+            do {
+                guard let imported = try await item.loadTransferable(type: ImportedPixelMedia.self) else { throw PixliError.invalidAvatar }
+                guard !Task.isCancelled, photoRequestID == token else { return }
+                let bytes = imported.data
+                let jpeg = try await Task.detached(priority: .utility) { try ProfilePhoto.prepare(bytes) }.value
+                guard !Task.isCancelled, photoRequestID == token else { return }
+                try store.updateAvatar(jpeg)
+                PixliTheme.haptic()
+            } catch {
+                guard !Task.isCancelled, photoRequestID == token else { return }
+                self.error = error.localizedDescription
+            }
+        }
+    }
+    private func cancelPhotoImport() {
+        photoRequestID = nil; photoTask?.cancel(); photoTask = nil
+        importingPhoto = false; photoSelection = nil
     }
 }
 
@@ -131,6 +183,7 @@ private struct PrivacyDetailsView: View {
             Section("Your Pixels") {
                 Text("Photos, videos and text are encrypted on your phone and encrypted for the recipient before transmission. Friends verify their device keys when exchanging invitations.")
                 Text("Disappearing Pixels are consumed before viewing begins. Closing, timing out or leaving the app ends the view and removes the local file and its encryption key. Permanent Pixels can be reopened and downloaded. Stories expire after 24 hours.")
+                Text("The inbox can show a pixelated hint of an unopened photo and a short text preview without starting the viewing timer. Photo hints clear after viewing. Disappearing text previews clear when opened or expired; Permanent text stays available. Inbox previews are hidden during screen recording or sharing and are not saved as separate files.")
             }
             Section("What this preview does") {
                 Text("Nearby transfer works while both apps are open. A self-hosted HTTPS mailbox can hold encrypted packets for offline delivery; this preview retrieves them in the foreground. There is no public Pixli service or push notification service yet.")

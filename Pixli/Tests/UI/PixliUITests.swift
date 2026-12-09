@@ -214,9 +214,139 @@ final class PixliUITests: XCTestCase {
         app.terminate()
     }
 
-    private func launch() -> XCUIApplication {
+    func testInboxPillsKeepAvatarAndBodyActionsSeparateAndUpdateUnreadState() {
+        let app = launch()
+        selectTab("Chats", in: app)
+        let own = app.buttons["pixli.thread.self"]
+        let maya = thread("Maya", in: app)
+        let theo = thread("Theo", in: app)
+        let jules = thread("Jules", in: app)
+        for body in [own, maya, theo, jules] { XCTAssertTrue(body.waitForExistence(timeout: 5)) }
+        XCTAssertEqual(threadBodies(app).count, 4)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pixli.thread.avatar.")).count, 4)
+        assertControlsWithinScreen([own, maya, theo, jules], in: app)
+        XCTAssertLessThan(own.frame.midX, maya.frame.midX)
+        XCTAssertEqual(own.frame.midY, maya.frame.midY, accuracy: 6, "The first two pills should share the first grid row.")
+        XCTAssertLessThan(theo.frame.midX, jules.frame.midX)
+        XCTAssertEqual(theo.frame.midY, jules.frame.midY, accuracy: 6, "The last two pills should share the second grid row.")
+        XCTAssertGreaterThan(theo.frame.minY, own.frame.maxY)
+        XCTAssertTrue(waitForValue(maya, containing: "1 unread photo", timeout: 5))
+        XCTAssertTrue(waitForValue(maya, containing: "1 unread text", timeout: 5))
+        XCTAssertTrue(waitForValue(theo, containing: "0 unread photo", timeout: 5))
+        XCTAssertTrue(waitForValue(theo, containing: "1 unread text", timeout: 5))
+        XCTAssertTrue(waitForValue(jules, containing: "0 unread photo", timeout: 5))
+        XCTAssertTrue(waitForValue(jules, containing: "0 unread text", timeout: 5))
+        let mayaAvatar = avatar(for: maya, in: app)
+        XCTAssertTrue(waitForExactLabel(mayaAvatar, "Open photo from Maya", timeout: 5))
+        XCTAssertTrue(waitForValue(mayaAvatar, containing: "Blue ring, new photo or video", timeout: 5))
+        capture("Pixli-Inbox-Pills")
+
+        // The pill body opens the conversation even while its avatar has a photo.
+        maya.tap()
+        XCTAssertTrue(app.buttons["pixli.chat.back"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["pixli.viewer.close"].exists)
+        let receivedPhoto = pixelButtons(app, containing: "Photo Pixel").firstMatch
+        XCTAssertTrue(receivedPhoto.waitForExistence(timeout: 5))
+        let photoIdentifier = receivedPhoto.identifier
+        XCTAssertTrue(receivedPhoto.label.contains("New Pixel"))
+        app.buttons["pixli.chat.back"].tap()
+        XCTAssertTrue(waitForHittable(mayaAvatar, timeout: 5))
+
+        // The separate avatar target must return directly to the inbox on close.
+        mayaAvatar.tap()
+        XCTAssertTrue(app.buttons["pixli.viewer.close"].waitForExistence(timeout: 5))
+        assertPhotoShown(in: app, mediaIdentifier: "pixli.viewer.media")
+        XCTAssertFalse(app.buttons["pixli.viewer.download"].exists)
+        app.buttons["pixli.viewer.close"].tap()
+        XCTAssertTrue(waitForHittable(maya, timeout: 5))
+        XCTAssertFalse(app.buttons["pixli.chat.back"].exists, "Quick-opening a photo must not enter a conversation underneath it.")
+        XCTAssertTrue(waitForValue(maya, containing: "0 unread photo", timeout: 5))
+        XCTAssertTrue(waitForValue(maya, containing: "1 unread text", timeout: 5))
+        XCTAssertTrue(waitForExactLabel(mayaAvatar, "Open chat with Maya", timeout: 5))
+        XCTAssertTrue(waitForValue(mayaAvatar, containing: "Yellow ring, new text", timeout: 5))
+
+        // With the photo consumed, the avatar falls back to the chat. Reading the
+        // remaining text must clear its separate unread state as well.
+        mayaAvatar.tap()
+        XCTAssertTrue(app.buttons["pixli.chat.back"].waitForExistence(timeout: 5))
+        let consumed = app.buttons[photoIdentifier]
+        XCTAssertTrue(waitForLabel(consumed, containing: "Opened · gone", timeout: 5))
+        XCTAssertFalse(consumed.isEnabled)
+        let text = pixelButtons(app, containing: "Text Pixel").firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        XCTAssertTrue(app.staticTexts["A little sunshine for your day"].waitForExistence(timeout: 5))
+        app.buttons["pixli.viewer.close"].tap()
+        XCTAssertTrue(app.buttons["pixli.chat.back"].waitForExistence(timeout: 5))
+        app.buttons["pixli.chat.back"].tap()
+        XCTAssertTrue(waitForValue(maya, containing: "0 unread photo", timeout: 5))
+        XCTAssertTrue(waitForValue(maya, containing: "0 unread text", timeout: 5))
+        app.terminate()
+    }
+
+    func testLongPressPinsChatBeforeMyChatAndUnpinsIt() {
+        let app = launch()
+        selectTab("Chats", in: app)
+        let own = app.buttons["pixli.thread.self"]
+        let jules = thread("Jules", in: app)
+        XCTAssertTrue(jules.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForVisualOrder(own, before: jules, timeout: 5))
+        XCTAssertFalse((jules.value as? String ?? "").contains("Pinned"))
+
+        jules.press(forDuration: 1)
+        let pin = app.buttons["Pin chat"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        pin.tap()
+        XCTAssertTrue(waitForDisappearance(pin, timeout: 5))
+        XCTAssertTrue(waitForValue(jules, containing: "Pinned", timeout: 5))
+        XCTAssertTrue(waitForVisualOrder(jules, before: own, timeout: 5), "A pinned chat should appear before My chat.")
+        capture("Pixli-Pinned-Chats")
+
+        jules.press(forDuration: 1)
+        let unpin = app.buttons["Unpin chat"]
+        XCTAssertTrue(unpin.waitForExistence(timeout: 5))
+        unpin.tap()
+        XCTAssertTrue(waitForDisappearance(unpin, timeout: 5))
+        let unpinned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND NOT (value CONTAINS %@)", "Pinned"), object: jules)
+        XCTAssertEqual(XCTWaiter.wait(for: [unpinned], timeout: 5), .completed)
+        XCTAssertTrue(waitForVisualOrder(own, before: jules, timeout: 5), "Unpinning should restore the regular inbox order.")
+        XCTAssertTrue(waitForVisualOrder(thread("Theo", in: app), before: jules, timeout: 5))
+        app.terminate()
+    }
+
+    func testLegacyCaptureShieldPreferenceStillShowsPhotoAndStoryImages() {
+        let app = launch(additionalArguments: ["-pixli.experimentalCaptureShield", "YES"])
+        openMyChat(app)
+        let photo = pixelButtons(app, containing: "New Pixel").firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        let identifier = photo.identifier
+        photo.tap()
+        XCTAssertTrue(app.buttons["pixli.viewer.close"].waitForExistence(timeout: 5))
+        assertPhotoShown(in: app, mediaIdentifier: "pixli.viewer.media")
+        XCTAssertFalse(app.buttons["pixli.viewer.download"].exists)
+        assertNoCaptureWarning(in: app)
+        app.buttons["pixli.viewer.close"].tap()
+        XCTAssertTrue(waitForLabel(app.buttons[identifier], containing: "Opened · gone", timeout: 5))
+        XCTAssertFalse(app.buttons[identifier].isEnabled)
+        app.buttons["pixli.chat.back"].tap()
+
+        selectTab("Stories", in: app)
+        let authors = storyAuthors(app)
+        XCTAssertTrue(authors.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(authors.count, 1)
+        XCTAssertTrue(authors.firstMatch.label.contains("3 posts"))
+        authors.firstMatch.tap()
+        XCTAssertTrue(app.buttons["pixli.story.close"].waitForExistence(timeout: 5))
+        assertPhotoShown(in: app, mediaIdentifier: "pixli.story.media")
+        assertNoCaptureWarning(in: app)
+        app.buttons["pixli.story.close"].tap()
+        XCTAssertTrue(authors.firstMatch.waitForExistence(timeout: 5))
+        app.terminate()
+    }
+
+    private func launch(additionalArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"]
+        app.launchArguments = ["--ui-testing"] + additionalArguments
         app.terminate()
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 5), "The previous app host must stop before a new interface session.")
         XCUIDevice.shared.press(.home)
@@ -256,8 +386,35 @@ final class PixliUITests: XCTestCase {
     private func pixelButtons(_ app: XCUIApplication, containing text: String) -> XCUIElementQuery {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "pixli.pixel.", text))
     }
+    private func threadBodies(_ app: XCUIApplication) -> XCUIElementQuery {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND NOT (identifier BEGINSWITH %@)",
+                                        "pixli.thread.", "pixli.thread.avatar."))
+    }
+    private func thread(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        threadBodies(app).matching(NSPredicate(format: "label == %@", title)).firstMatch
+    }
+    private func avatar(for thread: XCUIElement, in app: XCUIApplication) -> XCUIElement {
+        let id = String(thread.identifier.dropFirst("pixli.thread.".count))
+        return app.buttons["pixli.thread.avatar.\(id)"]
+    }
     private func storyAuthors(_ app: XCUIApplication) -> XCUIElementQuery {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pixli.story.author."))
+    }
+    private func assertPhotoShown(in app: XCUIApplication, mediaIdentifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        // A wrapper can exist while its renderer is blank. Require the actual
+        // Image trait and Photo label; SwiftUI may propagate the outer ID to it.
+        let photo = app.images.matching(NSPredicate(format: "label == %@ AND (identifier == %@ OR identifier == %@)",
+                                                   "Photo", "pixli.media.photo", mediaIdentifier)).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 5), "Expected the decoded photo Image, not just its media container.", file: file, line: line)
+        // Story navigation overlays receive touches above this background image.
+        XCTAssertGreaterThan(photo.frame.width, 100, file: file, line: line)
+        XCTAssertGreaterThan(photo.frame.height, 100, file: file, line: line)
+    }
+    private func assertNoCaptureWarning(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Nice try")).firstMatch.exists,
+                       "Normal viewing must not trigger the removed photo compositor's warning.", file: file, line: line)
+        XCTAssertFalse(app.staticTexts["Stop screen sharing or recording to view this Pixel."].exists, file: file, line: line)
+        XCTAssertFalse(app.staticTexts["Stop screen sharing or recording to view this story."].exists, file: file, line: line)
     }
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
@@ -268,6 +425,24 @@ final class PixliUITests: XCTestCase {
     }
     private func waitForExactLabel(_ element: XCUIElement, _ value: String, timeout: TimeInterval) -> Bool {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label == %@", value), object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
+    private func waitForValue(_ element: XCUIElement, containing value: String, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND value CONTAINS %@", value), object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
+    private func waitForHittable(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
+    private func waitForVisualOrder(_ first: XCUIElement, before second: XCUIElement, timeout: TimeInterval) -> Bool {
+        let predicate = NSPredicate { _, _ in
+            guard first.exists, second.exists, first.isHittable, second.isHittable else { return false }
+            let a = first.frame, b = second.frame
+            if abs(a.midY - b.midY) <= 6 { return a.midX < b.midX }
+            return a.midY < b.midY
+        }
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: nil)
         return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
     }
     private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval) -> Bool {

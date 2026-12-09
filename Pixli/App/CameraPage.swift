@@ -23,6 +23,7 @@ struct ImportedPixelMedia: Transferable {
 }
 
 struct CameraPage: View {
+    @EnvironmentObject private var store: PixelStore
     @ObservedObject var camera: CameraController
     let onSettings: () -> Void
     let onFriends: () -> Void
@@ -53,8 +54,7 @@ struct CameraPage: View {
             VStack(spacing: 0) {
                 HStack {
                     Button(action: onSettings) {
-                        Image("PixliMark").resizable().scaledToFill()
-                            .frame(width: 43, height: 43).clipShape(Circle())
+                        PixliAvatar(name: store.identity.displayName, size: 43, isSelf: true, imageData: store.identity.avatarJPEG)
                     }.accessibilityLabel("Profile and settings").accessibilityIdentifier("pixli.settings")
                         .disabled(camera.isRecordingBusy)
                     Spacer()

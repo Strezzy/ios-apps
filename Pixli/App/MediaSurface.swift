@@ -52,7 +52,6 @@ struct MediaSurface: View {
     let kind: PixelKind
     let filename: String
     var playing = true
-    var protectedPhoto = false
     var looping = true
     var onReady: () -> Void = { }
     var onPlaybackDuration: (TimeInterval) -> Void = { _ in }
@@ -71,12 +70,13 @@ struct MediaSurface: View {
     var body: some View {
         Group {
             if kind == .photo, let image {
-                if protectedPhoto {
-                    ProtectedPhotoSurface(image: image).onAppear(perform: onReady)
-                } else {
-                    Image(uiImage: image).resizable().aspectRatio(contentMode: filling ? .fill : .fit)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity).clipped().onAppear(perform: onReady)
-                }
+                // The viewer owns scene-capture and background visibility. Keep
+                // ordinary photo rendering independent of capture compositing.
+                Image(uiImage: image).resizable().aspectRatio(contentMode: filling ? .fill : .fit)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                    .accessibilityLabel("Photo")
+                    .accessibilityIdentifier("pixli.media.photo")
+                    .onAppear(perform: onReady)
             } else if kind == .video {
                 if let player {
                     PlayerSurface(player: player, filling: filling, onReady: onReady)
@@ -163,83 +163,5 @@ private struct PlayerSurface: UIViewRepresentable {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
         var readiness: NSKeyValueObservation?
-    }
-}
-
-/// A public-API experiment, not a guarantee. Capture compositing needs physical-device testing.
-struct ProtectedPhotoSurface: View {
-    let image: UIImage
-    @State private var hint: UIImage?
-    var body: some View {
-        ZStack {
-            Color(red: 0.015, green: 0.04, blue: 0.075)
-            if let hint {
-                Image(uiImage: hint).resizable().scaledToFit().blur(radius: 24)
-            }
-            Text("Nice try.").font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(.white)
-            ProtectedSampleBufferView(image: image)
-        }
-        .onAppear {
-            // Only a tiny color hint is present in the fallback layer; blurring
-            // a full-resolution hidden image would retain unnecessary detail.
-            let size = CGSize(width: 10, height: max(1, 10 * image.size.height / max(1, image.size.width)))
-            let format = UIGraphicsImageRendererFormat(); format.scale = 1
-            hint = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        }
-    }
-}
-
-private struct ProtectedSampleBufferView: UIViewRepresentable {
-    let image: UIImage
-    func makeUIView(context: Context) -> SampleView { SampleView() }
-    func updateUIView(_ view: SampleView, context: Context) { view.show(image) }
-    static func dismantleUIView(_ view: SampleView, coordinator: ()) { view.displayLayer.flushAndRemoveImage() }
-    final class SampleView: UIView {
-        let displayLayer = AVSampleBufferDisplayLayer()
-        private var lastImage: UIImage?
-        override init(frame: CGRect) {
-            super.init(frame: frame)
-            displayLayer.preventsCapture = true
-            displayLayer.videoGravity = .resizeAspect
-            layer.addSublayer(displayLayer)
-        }
-        required init?(coder: NSCoder) { nil }
-        override func layoutSubviews() { super.layoutSubviews(); displayLayer.frame = bounds }
-        func show(_ image: UIImage) {
-            guard lastImage !== image else { return }; lastImage = image
-            let maxDimension: CGFloat = 1600
-            let scale = min(1, maxDimension / max(image.size.width, image.size.height))
-            let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
-            let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
-            guard let cg = UIGraphicsImageRenderer(size: size, format: format).image(actions: { _ in image.draw(in: CGRect(origin: .zero, size: size)) }).cgImage else { return }
-            var buffer: CVPixelBuffer?
-            let attrs = [kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true] as CFDictionary
-            guard CVPixelBufferCreate(kCFAllocatorDefault, cg.width, cg.height, kCVPixelFormatType_32BGRA, attrs, &buffer) == kCVReturnSuccess,
-                  let buffer else { return }
-            CVPixelBufferLockBaseAddress(buffer, [])
-            if let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: cg.width, height: cg.height,
-                                       bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
-                                       space: CGColorSpaceCreateDeviceRGB(),
-                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) {
-                context.translateBy(x: 0, y: CGFloat(cg.height)); context.scaleBy(x: 1, y: -1)
-                context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-            }
-            CVPixelBufferUnlockBaseAddress(buffer, [])
-            var description: CMVideoFormatDescription?
-            guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: buffer, formatDescriptionOut: &description) == noErr,
-                  let description else { return }
-            var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
-            var sample: CMSampleBuffer?
-            guard CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: buffer,
-                  formatDescription: description, sampleTiming: &timing, sampleBufferOut: &sample) == noErr,
-                  let sample else { return }
-            if let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true) {
-                let first = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
-                CFDictionarySetValue(first, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
-                                     Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
-            }
-            displayLayer.flushAndRemoveImage()
-            displayLayer.enqueue(sample)
-        }
     }
 }

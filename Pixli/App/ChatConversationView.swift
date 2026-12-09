@@ -66,7 +66,8 @@ struct ChatConversationView: View {
         HStack(spacing: 12) {
             GlassIconButton(symbol: "chevron.left", label: "Back to chats", size: 40) { inputFocused = false; onBack() }
                 .accessibilityIdentifier("pixli.chat.back")
-            PixliAvatar(name: thread.title, size: 39, isSelf: thread.isSelf)
+            PixliAvatar(name: thread.title, size: 39, isSelf: thread.isSelf,
+                        imageData: thread.isSelf ? store.identity.avatarJPEG : thread.friend?.card.avatarJPEG)
             VStack(alignment: .leading, spacing: 3) {
                 Text(thread.title).font(.headline).lineLimit(1)
                     .accessibilityIdentifier("pixli.conversation.\(thread.id)")

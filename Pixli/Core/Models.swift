@@ -32,7 +32,7 @@ enum PixelState: String, Codable, Sendable { case available, viewing, opened, qu
 enum PixliError: LocalizedError {
     case invalidInvitation, invalidMessage, tooLarge, expired, invalidSignature, wrongRecipient
     case unknownFriend, duplicateIdentity, missingPixel, alreadyOpened, storage(String), unsupportedVersion
-    case invalidReceipt, identityUnavailable, invalidMailbox
+    case invalidReceipt, identityUnavailable, invalidMailbox, invalidAvatar
 
     var errorDescription: String? {
         switch self {
@@ -51,6 +51,7 @@ enum PixliError: LocalizedError {
         case .invalidReceipt: return "The delivery confirmation could not be verified."
         case .identityUnavailable: return "Your identity key is unavailable. Unlock your iPhone and try again."
         case .invalidMailbox: return "Enter a valid HTTPS relay and mailbox."
+        case .invalidAvatar: return "Choose a profile photo that can be resized to a small JPEG."
         }
     }
 }
@@ -62,6 +63,7 @@ struct PeerCard: Codable, Hashable, Identifiable, Sendable {
     var relayURL: String?
     var mailboxID: String?
     var dropToken: String?
+    var avatarJPEG: Data?
 
     var id: String {
         var bytes = Data("Pixli.identity.v1\0".utf8)
@@ -74,7 +76,11 @@ struct PeerCard: Codable, Hashable, Identifiable, Sendable {
         return stride(from: 0, to: bytes.count, by: 4).map { String(bytes[$0..<min($0 + 4, bytes.count)]) }.joined(separator: " ")
     }
     var invitation: String {
-        guard let data = try? PixelCoding.encoder.encode(self) else { return "" }
+        // QR invitations stay compact. A profile photo travels only inside a
+        // signed, encrypted Pixel after the recipient has pinned these keys.
+        var compact = self
+        compact.avatarJPEG = nil
+        guard let data = try? PixelCoding.encoder.encode(compact) else { return "" }
         return "pixli://friend/" + data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
     static func parseInvitation(_ source: String) throws -> PeerCard {
@@ -89,7 +95,10 @@ struct PeerCard: Codable, Hashable, Identifiable, Sendable {
         } else {
             data = Data(text.utf8)
         }
-        let card = try PixelCoding.decoder.decode(PeerCard.self, from: data)
+        var card = try PixelCoding.decoder.decode(PeerCard.self, from: data)
+        // Profile images are accepted from authenticated encrypted messages,
+        // never from optional fields inserted into a public invitation.
+        card.avatarJPEG = nil
         try card.validate()
         return card
     }
@@ -100,6 +109,7 @@ struct PeerCard: Codable, Hashable, Identifiable, Sendable {
               !displayName.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { throw PixliError.invalidInvitation }
         _ = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: agreementPublicKey)
         _ = try Curve25519.Signing.PublicKey(rawRepresentation: signingPublicKey)
+        if let avatarJPEG { try ProfileAvatar.validate(avatarJPEG) }
         if relayURL != nil || mailboxID != nil || dropToken != nil {
             guard let relayURL, relayURL.utf8.count <= 2048,
                   let components = URLComponents(string: relayURL),
@@ -119,7 +129,30 @@ struct Friend: Codable, Identifiable, Hashable, Sendable {
     var card: PeerCard
     var verified: Bool
     let addedAt: Date
+    // Optional so indexes saved before inbox pinning decode without a migration.
+    var pinnedAt: Date?
+    // The last authenticated profile revision, independent of inbox placement.
+    var profileUpdatedAt: Date?
     var id: String { card.id }
+    var isPinned: Bool { pinnedAt != nil }
+}
+
+/// Present metadata with a nil avatar explicitly clears an earlier profile photo.
+/// Absent metadata is a legacy Pixel and leaves the stored profile unchanged.
+struct PeerProfile: Codable, Sendable {
+    let displayName: String
+    let avatarJPEG: Data?
+    let updatedAt: Date
+
+    func validate(now: Date = Date()) throws {
+        guard !displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              displayName.count <= 40, displayName.utf8.count <= 256,
+              !displayName.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
+              updatedAt.timeIntervalSince1970.isFinite, updatedAt.timeIntervalSince1970 >= 0,
+              updatedAt.timeIntervalSince1970 < 100_000_000_000,
+              updatedAt <= now.addingTimeInterval(300) else { throw PixliError.invalidMessage }
+        if let avatarJPEG { try ProfileAvatar.validate(avatarJPEG) }
+    }
 }
 
 struct PixelPayload: Codable, Identifiable, Sendable {
@@ -135,9 +168,11 @@ struct PixelPayload: Codable, Identifiable, Sendable {
     var data: Data
     var filename: String
     var isStory: Bool
+    var senderProfile: PeerProfile?
 
     init(id: UUID = UUID(), createdAt: Date = Date(), expiresAt: Date? = nil,
-         lifetime: PixelLifetime, kind: PixelKind, data: Data, filename: String, isStory: Bool = false) {
+         lifetime: PixelLifetime, kind: PixelKind, data: Data, filename: String, isStory: Bool = false,
+         senderProfile: PeerProfile? = nil) {
         self.id = id
         self.createdAt = createdAt
         self.expiresAt = expiresAt ?? createdAt.addingTimeInterval(isStory ? Self.storyLifetime : Self.maximumTransitAge)
@@ -146,6 +181,7 @@ struct PixelPayload: Codable, Identifiable, Sendable {
         self.data = data
         self.filename = filename
         self.isStory = isStory
+        self.senderProfile = senderProfile
     }
     var text: String? { kind == .text ? String(data: data, encoding: .utf8) : nil }
 
@@ -161,6 +197,7 @@ struct PixelPayload: Codable, Identifiable, Sendable {
         if !allowExpired && expiresAt <= now { throw PixliError.expired }
         if isStory && (lifetime != .permanent || expiresAt.timeIntervalSince(createdAt) > Self.storyLifetime + 1) { throw PixliError.invalidMessage }
         if kind == .text && (data.count > 32 * 1024 || String(data: data, encoding: .utf8) == nil) { throw PixliError.invalidMessage }
+        try senderProfile?.validate(now: now)
     }
 }
 
@@ -181,6 +218,16 @@ struct StoredPixel: Codable, Identifiable, Sendable {
 
     var isAvailable: Bool { state == .available || state == .queued }
     var isDisappearing: Bool { !lifetime.isPermanent && !isStory }
+
+    /// Received permanent Pixels survive their transit expiry and remain reusable.
+    func canOpenInChat(at date: Date) -> Bool {
+        !outgoing && !isStory && state == .available && (lifetime.isPermanent || expiresAt > date)
+    }
+
+    /// Availability alone is insufficient: opening a permanent Pixel does not consume it.
+    func isUnreadInChat(at date: Date) -> Bool {
+        canOpenInChat(at: date) && openedAt == nil
+    }
 }
 
 enum PixelCoding {

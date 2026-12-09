@@ -62,15 +62,75 @@ final class ChatThreadsTests: XCTestCase {
         XCTAssertTrue(ChatThreads.preview(delivered, isSelf: false).hasPrefix("You · "))
     }
 
+    func testUnreadKindsUseNewestReceivedPixelAndExcludeViewedPermanentMedia() throws {
+        let me = card("You"), ari = card("Ari")
+        let friend = Friend(card: ari, verified: true, addedAt: now)
+        let photo = pixel(sender: ari.id, recipient: me.id, offset: 1)
+        let video = pixel(sender: ari.id, recipient: me.id, offset: 2, kind: .video)
+        let text = pixel(sender: ari.id, recipient: me.id, offset: 3, kind: .text)
+        let viewed = pixel(sender: ari.id, recipient: me.id, lifetime: .permanent, offset: 4, openedAt: now)
+        let outgoing = pixel(sender: me.id, recipient: ari.id, outgoing: true, state: .queued, offset: 5, kind: .text)
+        let story = pixel(sender: ari.id, recipient: me.id, story: true, offset: 6)
+        let expired = pixel(sender: ari.id, recipient: me.id, offset: 7, expiry: now)
+        let gone = pixel(sender: ari.id, recipient: me.id, state: .opened, offset: 8, kind: .text)
+        let records = [photo, video, text, viewed, outgoing, story, expired, gone]
+        let thread = try XCTUnwrap(ChatThreads.summaries(identity: me, friends: [friend], pixels: records, now: now).last)
+        XCTAssertEqual(thread.unreadMediaCount, 2)
+        XCTAssertEqual(thread.unreadTextCount, 1)
+        XCTAssertEqual(thread.newestUnreadKind, .text)
+        XCTAssertEqual(thread.newestPhoto?.id, photo.id)
+        XCTAssertEqual(thread.latestReceivedText?.id, text.id)
+
+        let latestMedia = pixel(sender: ari.id, recipient: me.id, offset: 9, kind: .video)
+        let updated = try XCTUnwrap(ChatThreads.summaries(identity: me, friends: [friend], pixels: records + [latestMedia], now: now).last)
+        XCTAssertEqual(updated.newestUnreadKind, .video)
+        XCTAssertTrue(updated.hasUnreadMedia)
+        XCTAssertTrue(updated.hasUnreadText)
+    }
+
+    func testExpiredAndConsumedPreviewsDisappearWithoutPurgingTheStore() throws {
+        let me = card("You"), ari = card("Ari")
+        let friend = Friend(card: ari, verified: true, addedAt: now)
+        let photo = pixel(sender: ari.id, recipient: me.id, expiry: now.addingTimeInterval(5))
+        let text = pixel(sender: ari.id, recipient: me.id, expiry: now.addingTimeInterval(5), kind: .text)
+        let openedPhoto = pixel(sender: ari.id, recipient: me.id, lifetime: .permanent, offset: 1, openedAt: now)
+        let later = try XCTUnwrap(ChatThreads.summaries(identity: me, friends: [friend], pixels: [photo, text, openedPhoto], now: now.addingTimeInterval(5)).last)
+        XCTAssertNil(later.newestPhoto)
+        XCTAssertNil(later.latestReceivedText)
+        XCTAssertNil(later.newestUnreadKind)
+        XCTAssertEqual(later.unreadMediaCount + later.unreadTextCount, 0)
+        XCTAssertTrue(ChatThreads.canOpen(openedPhoto, now: now))
+
+        let own = pixel(sender: me.id, recipient: me.id)
+        let selfThread = ChatThreads.summaries(identity: me, friends: [], pixels: [own], now: now)[0]
+        XCTAssertEqual(selfThread.newestPhoto?.id, own.id)
+        XCTAssertEqual(selfThread.unreadMediaCount + selfThread.unreadTextCount, 0)
+    }
+
+    func testPinnedFriendsLeadMyChatAndSortingHasStableIdentityTieBreak() {
+        let me = card("You"), first = card("Ari"), second = card("ari"), recent = card("Sam")
+        let firstPin = Friend(card: first, verified: true, addedAt: now, pinnedAt: now)
+        let secondPin = Friend(card: second, verified: true, addedAt: now, pinnedAt: now)
+        let ordinary = Friend(card: recent, verified: true, addedAt: now)
+        let newest = pixel(sender: recent.id, recipient: me.id, offset: 50)
+        let expected = [first.id, second.id].sorted() + ["self", recent.id]
+        let a = ChatThreads.summaries(identity: me, friends: [ordinary, firstPin, secondPin], pixels: [newest], now: now)
+        let b = ChatThreads.summaries(identity: me, friends: [secondPin, ordinary, firstPin], pixels: [newest], now: now)
+        XCTAssertEqual(a.map(\.id), expected)
+        XCTAssertEqual(b.map(\.id), expected)
+        XCTAssertEqual(ChatThreads.summaries(identity: me, friends: [firstPin, ordinary], pixels: [], query: "Nobody", now: now).map(\.id), ["self"])
+    }
+
     private func card(_ name: String) -> PeerCard {
         PeerCard(displayName: name, agreementPublicKey: Curve25519.KeyAgreement.PrivateKey().publicKey.rawRepresentation,
                  signingPublicKey: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
     }
     private func pixel(sender: String, recipient: String, outgoing: Bool = false, state: PixelState = .available,
-                       lifetime: PixelLifetime = .untilClosed, story: Bool = false, offset: TimeInterval = 0, expiry: Date? = nil) -> StoredPixel {
+                       lifetime: PixelLifetime = .untilClosed, story: Bool = false, offset: TimeInterval = 0, expiry: Date? = nil,
+                       kind: PixelKind = .photo, openedAt: Date? = nil) -> StoredPixel {
         StoredPixel(id: UUID(), senderID: sender, senderName: "Person", recipientID: recipient, outgoing: outgoing,
-                    kind: .photo, lifetime: lifetime, createdAt: now.addingTimeInterval(offset),
+                    kind: kind, lifetime: lifetime, createdAt: now.addingTimeInterval(offset),
                     expiresAt: expiry ?? now.addingTimeInterval(1000), filename: "Pixel.jpg", isStory: story,
-                    state: state, openedAt: state == .opened ? now : nil)
+                    state: state, openedAt: openedAt ?? (state == .opened ? now : nil))
     }
 }

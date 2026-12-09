@@ -6,7 +6,6 @@ struct PixelViewer: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isSceneCaptured) private var isCaptured
-    @AppStorage("pixli.experimentalCaptureShield") private var captureShield = false
     let pixel: StoredPixel
     var onClose: (() -> Void)? = nil
     @State private var payload: PixelPayload?
@@ -25,13 +24,14 @@ struct PixelViewer: View {
             if let payload, scenePhase == .active, !isCaptured || !protectsSession {
                 MediaSurface(data: payload.data, kind: payload.kind, filename: payload.filename,
                              playing: scenePhase == .active && !isCaptured,
-                             protectedPhoto: captureShield && protectsSession,
                              onReady: startTimer)
                     .privacySensitive().accessibilityIdentifier("pixli.viewer.media")
             } else if let error {
                 ContentUnavailableView("Pixel unavailable", systemImage: "sparkles", description: Text(error)).foregroundStyle(.white)
             } else if isCaptured {
-                Text("Nice try.").font(.largeTitle.bold()).foregroundStyle(.white)
+                Text("Stop screen sharing or recording to view this Pixel.")
+                    .font(.title2.weight(.semibold)).foregroundStyle(.white)
+                    .multilineTextAlignment(.center).padding(.horizontal, 32)
             } else { ProgressView().tint(.white) }
             VStack {
                 HStack(alignment: .top) {
@@ -88,6 +88,7 @@ struct PixelViewer: View {
         .onChange(of: scenePhase) { _, phase in if phase != .active && protectsSession { close() } }
         .onChange(of: isCaptured) { _, captured in if captured && protectsSession { close() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
+            // iOS posts this after capture; this notice cannot alter the screenshot.
             if !pixel.lifetime.isPermanent { toast = "Screenshot detected" }
         }
         .onDisappear { finish() }

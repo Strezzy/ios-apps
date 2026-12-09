@@ -5,7 +5,6 @@ struct StoryViewer: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isSceneCaptured) private var isCaptured
-    @AppStorage("pixli.experimentalCaptureShield") private var captureShield = false
 
     let selection: StorySelection
     var onClose: (() -> Void)? = nil
@@ -73,7 +72,7 @@ struct StoryViewer: View {
         if let payload, deletionTarget == nil, scenePhase == .active, !isCaptured, payload.expiresAt > Date() {
             let token = presentationID
             MediaSurface(data: payload.data, kind: payload.kind, filename: payload.filename,
-                         playing: deletionTarget == nil, protectedPhoto: captureShield,
+                         playing: deletionTarget == nil,
                          looping: false,
                          onReady: { markReady(token: token) },
                          onPlaybackDuration: { duration in updateVideoDuration(duration, token: token) },
@@ -83,7 +82,9 @@ struct StoryViewer: View {
                 .privacySensitive()
                 .accessibilityIdentifier("pixli.story.media")
         } else if isCaptured || scenePhase != .active {
-            Text("Nice try.").font(.title2.weight(.semibold)).foregroundStyle(.white)
+            Text(isCaptured ? "Stop screen sharing or recording to view this story." : "Viewing paused")
+                .font(.title2.weight(.semibold)).foregroundStyle(.white)
+                .multilineTextAlignment(.center).padding(.horizontal, 32)
         } else if deletionTarget != nil {
             // Unmount playback while confirming so an in-flight media load
             // cannot start a new player after the pause request.
@@ -115,7 +116,8 @@ struct StoryViewer: View {
         VStack(spacing: 13) {
             progressSegments
             HStack(spacing: 11) {
-                PixliAvatar(name: authorName, size: 38, isSelf: selection.authorID == store.identity.id)
+                PixliAvatar(name: authorName, size: 38, isSelf: selection.authorID == store.identity.id,
+                            imageData: selection.authorID == store.identity.id ? store.identity.avatarJPEG : store.friends.first(where: { $0.id == selection.authorID })?.card.avatarJPEG)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(authorName).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
                     if let current {

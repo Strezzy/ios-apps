@@ -1,12 +1,12 @@
 # Pixli
 
-Pixli **0.2.0 (build 2)** is a native iPhone development preview of a camera-centered photo, video, and text messenger. This update adds a full-screen camera with one shutter, an in-place sending flow, grouped Story bubbles, and a persistent **My chat** conversation. SwiftUI's system tab bar supplies the native Liquid Glass interaction. There are no ads, recommendation feed, analytics SDKs, or contact-book uploads.
+Pixli **0.3.0 (build 3)** is a native iPhone development preview of a camera-centered photo, video, and text messenger. This update restores normal photo and Story viewing and introduces compact Liquid Glass chat pills, blue/yellow unread rings, direct photo opening, animated message previews, pinned conversations, and profile photos. The full-screen camera, one shutter, inline sending, grouped Stories, and **My chat** remain. There are no ads, recommendation feed, analytics SDKs, or contact-book uploads.
 
 The messaging protocol has not received an independent security audit. Physical iPhone behavior still needs the checks in [Device testing](docs/DEVICE-TESTING.md). The release's reports identify the automated checks actually completed for that build.
 
 ## Download and install
 
-Pixli uses the existing [Strezzy iPhone app repository](https://github.com/Strezzy/ios-apps) and [GitHub Releases](https://github.com/Strezzy/ios-apps/releases). Look for **Pixli 0.2.0 (2)** and download **Pixli.ipa**. Once publication and the catalog update complete, the version also appears in the existing [app source](https://raw.githubusercontent.com/Strezzy/ios-apps/main/apps.json).
+Pixli uses the existing [Strezzy iPhone app repository](https://github.com/Strezzy/ios-apps) and [GitHub Releases](https://github.com/Strezzy/ios-apps/releases). Look for **Pixli 0.3.0 (3)** and download **Pixli.ipa**. Once publication and the catalog update complete, the version also appears in the existing [app source](https://raw.githubusercontent.com/Strezzy/ios-apps/main/apps.json).
 
 Use your existing SideStore or LiveContainer workflow to import, sign, and run the IPA as required by that tool. The release is an **unsigned arm64 iPhone IPA**; downloading the file alone does not install it. No Apple account, certificate, provisioning profile, or signing credential is included. The target requires iOS 26 or later. Installation and host-specific behavior must be checked on your phone.
 
@@ -16,7 +16,7 @@ Release attachments include source, the generated Xcode project, build/test repo
 
 The app opens on **Camera**. A literal leftward finger swipe opens **Chats**; a rightward swipe opens **Stories**. The native system tab bar also selects these pages, using iOS's Liquid Glass press/drag interaction and filled selected symbols. Pixli requests cyan selection tint, while iOS manages contrast for the current appearance; the dark Camera bar can render the selected symbol white. The tab bar hides during media viewing, sending, and an open conversation.
 
-The camera preview fills the display behind its floating controls. It uses aspect-fill framing, so the preview may crop the edges of the camera image. The saved photo or video retains its supplied media dimensions. The pixie button opens profile/settings, and the friend button opens invitations and nearby sharing. Set your name in Settings before sharing an invitation.
+The camera preview fills the display behind its floating controls. It uses aspect-fill framing, so the preview may crop the edges of the camera image. The saved photo or video retains its supplied media dimensions. The profile button opens Settings, and the friend button opens invitations and nearby sharing. Set your name and optional profile photo in Settings. Profile changes reach verified friends with your next encrypted Pixel; invitations remain compact and contain no photo.
 
 Use the single shutter in two ways:
 
@@ -49,11 +49,20 @@ Choosing Permanent shows the retention/download reminder. **Don't show again** s
 
 ## Chats and My chat
 
-Chats groups messages into conversations. **My chat** remains available as your own conversation for local text, photos, and videos. It is a real destination backed by the encrypted local store, so you can test the complete viewing flow on one phone.
+Chats presents conversations as a two-column grid of compact Liquid Glass pills. Narrow screens and accessibility text sizes use one column. The circular avatar and the rest of the pill are separate buttons: tap an unopened photo's pixelated circle to open that photo directly; tap the name or chevron to enter the conversation. After the photo is viewed, its circle returns to the person's profile photo or initial.
+
+- A **blue** pulsing ring signals unread photo/video Pixels; a **yellow** ring signals unread text. When both are waiting, the newest unread event chooses the ring color and small blue/yellow dots show both types.
+- The middle gently alternates between the name and a short received-text preview. Reduce Motion uses static text and rings.
+- Touch and hold a friend's pill and choose **Pin chat**. Pinned friends stay above My chat; **Unpin chat** returns them to ordinary activity ordering. Pins survive app restarts and invitation refreshes.
+- Pixelated image hints and text snippets are temporary, read-only previews. They do not start the viewing timer, clear unread state, or write a separate plaintext cache. They clear when their source is no longer eligible and are hidden while the inbox is covered, inactive, or being recorded/shared. Permanent text remains previewable; an already-viewed Permanent photo no longer replaces the avatar.
+
+**My chat** remains available as your own conversation for local text, photos, and videos. It is a real destination backed by the encrypted local store, so you can test the complete viewing flow on one phone. Your own saves do not create incoming-message badges.
 
 Open a conversation to type a text Pixel or use its camera button. Unsent text is retained when you leave and return during the same running app session. A sent text Pixel uses ∞ one-session viewing. Self-sent media follows the view-time option selected in its draft; a persistent conversation does not make its disappearing messages permanent.
 
 Saved Permanent media can be reopened and downloaded from its viewer. An opened disappearing Pixel leaves a status entry. Media viewers appear over the current page, and closing returns to that conversation.
+
+Version 0.2 did not record whether a Permanent Pixel had been opened. Such older Pixels may initially look unread after upgrading; opening them once in this version records their read state without removing the original.
 
 ### Friends and nearby delivery
 
@@ -91,17 +100,17 @@ The server holds queued encrypted packets for at most 24 hours and removes them 
 
 ## Privacy behavior and limits
 
-Content is encrypted locally and separately encrypted for its recipient before transport using Apple's CryptoKit primitives. Contacts are pinned to the keys in the verified invitation. The core verifies signatures, recipients, authenticated expiry, size limits, and replay state. [Protocol and storage details](docs/CRYPTOGRAPHY.md) describe the construction and its limits. Version 0.2.0 does not change the stored-message or encrypted-wire format.
+Content is encrypted locally and separately encrypted for its recipient before transport using Apple's CryptoKit primitives. Contacts are pinned to the keys in the verified invitation. The core verifies signatures, recipients, authenticated expiry, size limits, and replay state. [Protocol and storage details](docs/CRYPTOGRAPHY.md) describe the construction and its limits. Version 0.3 adds optional profile metadata inside the existing signed/encrypted v1 payload and optional fields in the encrypted local index. Existing identities, messages, and invitations remain readable; the 4 KiB metadata and media limits remain unchanged.
 
 This is a custom prototype protocol. It does not implement a ratchet, post-compromise security, multi-device synchronization, or identity recovery. A mailbox host can observe network addresses, timing, sizes, and public protocol metadata without possessing the media-decryption keys.
 
-The app covers inactive presentation and closes disappearing and Story viewers during detected recording or screen sharing. **Experimental photo shield**, off by default, tests a public protected-rendering path with a heavily downsampled, blurred color hint and “Nice try.” fallback. It is not a promise that screenshots are blocked, blurred, or replaced in Photos. Ordinary screenshot notification occurs after capture; the app cannot rewrite an already-saved screenshot. Video capture blocking and protection against another camera are not provided. Test actual iPhone behavior before relying on it.
+The broken **Experimental photo shield** has been removed. Its old saved preference is ignored, and ordinary photos and Stories use the normal image renderer without a blurred “Nice try.” overlay. The app still covers inactive presentation and closes disappearing and Story viewers during detected recording or screen sharing. Apple's [screenshot notification](https://developer.apple.com/documentation/uikit/uiapplication/userdidtakescreenshotnotification) arrives after capture; Pixli cannot reliably replace the saved screenshot with custom artwork. [Scene capture state](https://developer.apple.com/documentation/swiftui/environmentvalues/isscenecaptured) supports responses to recording and mirroring, which are separate from individual screenshots. Another camera can still photograph the display. Test actual iPhone behavior before relying on these protections.
 
 The native layered `Pixli.icon` package remains the icon source for Xcode compilation, with system-controlled light, dark, clear, and tinted appearance. Compilation and actual Home Screen results are separate checks. Verify the icon with your phone's appearance controls; see [Icon package notes](docs/IconComposer-Reference.md).
 
 ## Build from source
 
-The GitHub workflow builds on the repository's macOS/Xcode runner, creates the native arm64 IPA, runs core/interface checks and mailbox tests, and publishes after its gates succeed. Source can be edited from Linux; iOS compilation uses that macOS workflow.
+Every completed update is published through the existing GitHub release and app-catalog workflow. The workflow builds on the repository's macOS/Xcode runner, creates the native arm64 IPA, runs fresh core/interface checks and mailbox tests, and publishes after its gates succeed. Source can be edited from Linux; iOS compilation uses that macOS workflow. Release evidence must match the exact source commit; earlier test reports cannot stand in for a new run.
 
 On a Mac with the workflow's Xcode version and XcodeGen:
 

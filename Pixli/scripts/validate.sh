@@ -102,7 +102,8 @@ root = Path('Build/Screenshots')
 manifest = json.loads((root / 'manifest.json').read_text())
 attachments = [item for test in manifest for item in test['attachments']]
 for name in ['Pixli-Camera', 'Pixli-Chats', 'Pixli-Stories', 'Pixli-Viewer',
-             'Pixli-MyChat', 'Pixli-Composer', 'Pixli-StoryViewer', 'Pixli-NativeTabs']:
+             'Pixli-MyChat', 'Pixli-Composer', 'Pixli-StoryViewer', 'Pixli-NativeTabs',
+             'Pixli-Inbox-Pills', 'Pixli-Pinned-Chats']:
     matches = [item for item in attachments if item['suggestedHumanReadableName'].startswith(name)]
     if not matches:
         raise SystemExit(f'Missing native interface capture: {name}')

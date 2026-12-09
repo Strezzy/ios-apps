@@ -42,6 +42,7 @@ final class PixelCrypto {
         let kind: PixelKind
         let filename: String
         let isStory: Bool
+        let senderProfile: PeerProfile?
     }
     private struct ReceiptBody: Codable {
         let version: Int
@@ -72,8 +73,10 @@ final class PixelCrypto {
         let key = shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: salt,
                                                 sharedInfo: Self.keyDomain + headerBytes, outputByteCount: 32)
         let metadata = PayloadMetadata(id: payload.id, createdAt: payload.createdAt, expiresAt: payload.expiresAt,
-                                       lifetime: payload.lifetime, kind: payload.kind, filename: payload.filename, isStory: payload.isStory)
+                                       lifetime: payload.lifetime, kind: payload.kind, filename: payload.filename,
+                                       isStory: payload.isStory, senderProfile: payload.senderProfile)
         let metadataBytes = try PixelCoding.encoder.encode(metadata)
+        guard metadataBytes.count <= 4096 else { throw PixliError.tooLarge }
         let plaintext = Self.lengthPrefix(metadataBytes.count) + metadataBytes + payload.data
         let box = try AES.GCM.seal(plaintext, using: key, authenticating: headerBytes)
         guard let encrypted = box.combined else { throw PixliError.invalidMessage }
@@ -107,7 +110,7 @@ final class PixelCrypto {
         let payload = PixelPayload(id: metadata.id, createdAt: metadata.createdAt, expiresAt: metadata.expiresAt,
                                    lifetime: metadata.lifetime, kind: metadata.kind,
                                    data: plaintext.subdata(in: (4 + metadataLength)..<plaintext.count),
-                                   filename: metadata.filename, isStory: metadata.isStory)
+                                   filename: metadata.filename, isStory: metadata.isStory, senderProfile: metadata.senderProfile)
         guard payload.id == header.messageID,
               abs(payload.createdAt.timeIntervalSince1970 * 1000 - Double(header.createdMilliseconds)) < 2,
               abs(payload.expiresAt.timeIntervalSince1970 * 1000 - Double(header.expiresMilliseconds)) < 2,

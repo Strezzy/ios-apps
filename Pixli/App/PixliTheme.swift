@@ -63,10 +63,14 @@ struct PixliAvatar: View {
     let name: String
     var size: CGFloat = 52
     var isSelf = false
+    var imageData: Data? = nil
     var body: some View {
         ZStack {
             Circle().fill(PixliTheme.gradient.opacity(0.14))
-            if isSelf {
+            if let imageData, let image = UIImage(data: imageData) {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: size, height: size).clipShape(Circle())
+            } else if isSelf {
                 Image("PixliMark").resizable().scaledToFill()
                     .frame(width: size, height: size).clipShape(Circle())
             } else {

@@ -1,4 +1,4 @@
-# Pixli 0.2.0 (build 2) device testing
+# Pixli 0.3.0 (build 3) device testing
 
 Use ordinary test images and messages. Record the release tag/build, iPhone model, iOS version, installation method, and each observed result. This checklist describes expected behavior to verify on a physical iPhone; it is not a record of completed checks.
 
@@ -7,7 +7,7 @@ The release's attached reports identify its actual automated results. The test s
 ## Install, update, and launch
 
 1. Download `Pixli.ipa` from the [Pixli release](https://github.com/Strezzy/ios-apps/releases). Import and sign/install it using the existing SideStore or LiveContainer setup as applicable; the IPA is unsigned.
-2. When updating an existing installation, confirm the identity code, friends, queued messages, and saved Pixels are retained. This update does not intentionally replace the identity or change the message/storage format.
+2. When updating an existing installation, confirm the identity code, friends, queued messages, and saved Pixels are retained. The update adds optional profile/pin/read metadata without replacing the identity or changing v1 framing. Older Permanent Pixels may initially appear unread because v0.2 never recorded their read state; opening them once should clear that state without deleting the file.
 3. Launch and grant camera access when requested. Camera should be the initial page.
 4. Deny camera access once; inspect the explanation and available controls. Grant it in iOS Settings, reopen, and confirm recovery.
 5. Force-quit and reopen. Saved state should remain. An interrupted disappearing viewing session must not become viewable again.
@@ -62,6 +62,18 @@ The release's attached reports identify its actual automated results. The test s
 7. Choose **Permanent** below ∞. Test OK, Don't show again, and re-enabling **Show Permanent reminder** in Settings. Reopen the saved Pixel repeatedly, then download it using the upper-right control.
 8. Inspect the exported original in Photos. Compare dimensions and actual media bytes when a computer is available; a thumbnail does not prove byte preservation. Delete the saved Pixel in Pixli and confirm a separate exported Photos copy remains.
 
+## Glass chat pills, previews, and profiles
+
+1. Receive a photo from one friend and a text from another. The photo thread should have a slowly pulsing blue ring, and the text thread a yellow ring. A mixed thread uses the newest unread event's ring and has both small status dots. Sending your own Pixel must not create an inbound badge.
+2. Confirm the normal inbox uses two columns of pills, each with a circular avatar, name/preview, and chevron. Try a narrow screen, Larger Text, VoiceOver, Reduce Motion, and Reduce Transparency. Accessibility text sizes should use one column; Reduce Motion should stop the ring pulse and typing cycle.
+3. Check that the photo circle is pixelated before opening. Tap that circle: the photo must open directly, and closing must return to the inbox. Tap the pill's name or arrow: the conversation must open instead. A consumed disappearing photo must not reopen or remain in the avatar.
+4. Receive both a photo and text from the same friend. View the photo, then the text. The counts and ring should update independently. A Permanent photo should stop appearing in the circle after its first viewing while remaining reopenable in the conversation.
+5. Watch a received text preview gently type/fade between the person's name and snippet. A snippet must not mark the text read or start its timer. Open/consume that text and verify its disappearing snippet is removed. Leave the inbox open across an expiry and check that the expired preview clears without refresh.
+6. Start recording/sharing, background the app, open a viewer, or open Friends. Inbox previews should hide. Return to the inbox: only still-eligible content should reload. Do not treat pixelation as protection from a determined recipient or another camera.
+7. Hold a friend's pill, select **Pin chat**, and verify it appears before My chat. Restart, receive new messages in other threads, and refresh the invitation; the pin should remain. **Unpin chat** should return it to ordinary activity ordering.
+8. Set a profile photo in Settings. Try a large JPEG/HEIC and a rotated image; the result should be a small upright circular crop. The camera profile button, recipient circles, and My chat should update. Removing the photo should restore the fallback. Cancelling the picker or closing Settings during import must not apply a late selection.
+9. Send a Pixel to a verified second phone. It should receive the chosen name/photo with that Pixel. Change or remove the photo and send another Pixel; the friend should update. An older delayed Pixel or old invitation must not roll back an already received newer profile. The QR invitation remains compact and does not contain the image.
+
 ## Stories: one bubble, ordered playback
 
 1. Post three different photos to **My story**, choosing **Only me**. The Stories page should show **one** author bubble with three posts, not three separate tiles. Add a video to the same story and confirm it remains in that bubble.
@@ -93,20 +105,21 @@ Changing the phone clock is not proof of normal expiry and may affect authentica
 
 ## Capture and privacy behavior
 
-Begin with **Experimental photo shield off** and harmless test media. These checks evaluate an experiment, not a guaranteed screenshot blocker.
+Use harmless test media. The old **Experimental photo shield** setting is retired. Upgrade an installation that had it enabled and verify normal photo/Story viewing; no “Nice try.” blur should be visible in the app.
 
 | Check | What to inspect |
 | --- | --- |
 | App switcher/background | Private media is covered; disappearing and Story sessions end |
 | Recording already active | Disappearing Pixels and Story media are not revealed |
 | Start recording/sharing during viewing | The protected viewer closes and video/audio stop |
-| Ordinary screenshot, shield off | Inspect the saved image itself; a later notice cannot change it |
-| Shield on, disappearing photo | Verify normal visibility, then inspect the actual screenshot/recording for original pixels, black output, or the blurred “Nice try.” fallback |
-| Shield on, Story photo | Test each post and transitions, including back navigation |
-| Video capture | Do not assume the photo-rendering experiment protects video |
+| Ordinary screenshot | Inspect the saved image itself; a later notice cannot change or replace it |
+| Previously enabled old photo shield | A disappearing photo displays normally before capture, with no blurred fallback |
+| Previously enabled old shield, Stories | Each photo and back/forward transition displays normally |
+| Inbox during recording/sharing | Photo hints and text snippets hide; no stale preview returns after it is consumed |
+| Video capture | Verify recording/sharing detection closes disappearing playback; individual screenshot replacement is not provided |
 | Permanent Pixel | Confirm intentionally permitted reopening and download |
 
-Record exactly what iOS captures. Do not label the shield effective from its on-screen appearance or a simulator result. Another camera can photograph displayed media, and the app cannot rewrite an already-saved screenshot.
+Record exactly what iOS captures. Simulator results do not establish physical screenshot/recording behavior. Another camera can photograph displayed media, and the app cannot rewrite an already-saved screenshot.
 
 ## Optional internet mailbox
 

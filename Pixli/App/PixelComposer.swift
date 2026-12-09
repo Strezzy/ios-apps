@@ -166,7 +166,8 @@ struct PixelComposer: View {
             PixliTheme.haptic()
         } label: {
             VStack(spacing: 9) {
-                PixliAvatar(name: name, size: 52, isSelf: isSelf)
+                PixliAvatar(name: name, size: 52, isSelf: isSelf,
+                            imageData: isSelf ? store.identity.avatarJPEG : friends.first(where: { $0.id == id })?.card.avatarJPEG)
                     .padding(4)
                     .pixliGlass(in: Circle(), interactive: true)
                     .overlay(Circle().stroke(chosen ? PixliTheme.cyan : .white.opacity(0.18), lineWidth: chosen ? 2 : 1))

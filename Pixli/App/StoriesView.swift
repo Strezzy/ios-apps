@@ -73,7 +73,8 @@ private struct StoryBubble: View {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: 108, height: 108).clipShape(Circle())
                 } else {
-                    PixliAvatar(name: name, size: 108, isSelf: group.authorID == store.identity.id)
+                    PixliAvatar(name: name, size: 108, isSelf: group.authorID == store.identity.id,
+                                imageData: group.authorID == store.identity.id ? store.identity.avatarJPEG : store.friends.first(where: { $0.id == group.authorID })?.card.avatarJPEG)
                 }
                 StoryRing(count: group.posts.count).padding(3)
             }
