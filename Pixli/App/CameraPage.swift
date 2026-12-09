@@ -136,13 +136,23 @@ struct CameraPage: View {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
             // An explicit simulator fixture makes edge coverage inspectable.
-            Image(uiImage: UIImage(data: PreviewFixtures.imageData())!).resizable().scaledToFill()
+            Image(uiImage: diagnosticFixtureImage()).resizable().scaledToFill()
                 .frame(maxWidth: .infinity, maxHeight: .infinity).clipped().accessibilityHidden(true)
         } else { CameraPreview(controller: camera) }
         #else
         CameraPreview(controller: camera)
         #endif
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private func diagnosticFixtureImage() -> UIImage {
+        let start = ProcessInfo.processInfo.systemUptime
+        let image = UIImage(data: PreviewFixtures.imageData())!
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        CaptureTouchDiagnostics.record("previewRender", detail: String(format: "wall=%.4fs", elapsed))
+        return image
+    }
+    #endif
 
     private var shutter: some View {
         ZStack {
@@ -191,11 +201,15 @@ struct CameraPage: View {
     }
 
     private func photo() {
+        #if DEBUG && targetEnvironment(simulator)
+        CaptureTouchDiagnostics.record("photo", detail: "recording=\(recording) captured=\(camera.captured != nil)")
+        #endif
         if recording { camera.stopRecording(); return }
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
             camera.captured = CapturedMedia(data: PreviewFixtures.imageData(), kind: .photo,
                                             filename: "Test-Capture.png", thumbnail: nil)
+            CaptureTouchDiagnostics.record("assigned", detail: "captured=\(camera.captured?.id.uuidString ?? "nil")")
             return
         }
         #endif
@@ -203,6 +217,9 @@ struct CameraPage: View {
     }
 
     private func cancelTouch() {
+        #if DEBUG && targetEnvironment(simulator)
+        CaptureTouchDiagnostics.record("cameraCancel", detail: "captured=\(camera.captured != nil)")
+        #endif
         pressed = false; onShutterInteraction(false)
         if camera.captured == nil { camera.cancelCapture() }
     }

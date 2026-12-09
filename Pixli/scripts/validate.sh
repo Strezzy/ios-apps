@@ -2,8 +2,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p Build
-rm -f Build/TEST-RESULTS.json Build/SERVER-TEST-RESULTS.json Build/VALIDATION-REPORT.json
+rm -f Build/TEST-RESULTS.json Build/SERVER-TEST-RESULTS.json Build/VALIDATION-REPORT.json Build/CAPTURE-DIAGNOSTIC.json
 rm -rf Build/Tests.xcresult Build/Screenshots
+
+# This branch isolates capture diagnostics. Main retains the complete release
+# build, all tests, eight named screenshots, and recorded-validation gate.
+xcodebuild -version > Build/toolchain.txt
+xcodebuild -showsdks >> Build/toolchain.txt
+xcodegen generate 2>&1 | tee Build/project-generation.log
 
 python3 - <<'PY'
 import json
@@ -65,7 +71,7 @@ except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
     print(f'Simulator startup failed: {error}')
     print(path.read_text(errors='replace')[-10000:])
     raise SystemExit(1)
-print('Simulator is ready for fresh unit and interface checks.', flush=True)
+print('Simulator is ready for the focused camera-capture interface check.', flush=True)
 PY
 xcrun simctl status_bar "$PIXLI_DEVICE" override --time '9:41' --dataNetwork wifi \
   --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
@@ -74,6 +80,7 @@ PIXLI_TEST_STATUS=0
 xcodebuild -project Pixli.xcodeproj -scheme Pixli -configuration Debug \
   -destination "platform=iOS Simulator,id=$PIXLI_DEVICE" -derivedDataPath Build/Simulator \
   -resultBundlePath Build/Tests.xcresult -parallel-testing-enabled NO \
+  -only-testing:PixliUITests/PixliUITests/testSelfConversationSendsTextAndMediaAndRetainsDraft \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 90 \
   -maximum-test-execution-time-allowance 90 CODE_SIGNING_ALLOWED=NO test \
   2>&1 | tee Build/test.log || PIXLI_TEST_STATUS=$?
@@ -82,6 +89,37 @@ if [ -d Build/Tests.xcresult ]; then
   xcrun xcresulttool get test-results summary --path Build/Tests.xcresult --format json > Build/TEST-RESULTS.json || true
   xcrun xcresulttool export attachments --path Build/Tests.xcresult --output-path Build/Screenshots || true
 fi
+
+python3 - "$PIXLI_TEST_STATUS" <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+trace_lines = [line for line in Path('Build/test.log').read_text(errors='replace').splitlines()
+               if '[PixliCaptureTrace]' in line]
+Path('Build/capture-trace.log').write_text('\n'.join(trace_lines) + ('\n' if trace_lines else ''))
+for line in trace_lines:
+    print(line)
+report = {
+    'sourceCommit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
+    'purpose': 'Focused simulator capture diagnosis; not release validation.',
+    'configuration': 'Debug',
+    'selectedTest': 'PixliUITests/PixliUITests/testSelfConversationSendsTextAndMediaAndRetainsDraft',
+    'xcodebuildExitStatus': int(sys.argv[1]),
+    'captureTraceLog': 'capture-trace.log',
+    'captureTraceLines': len(trace_lines),
+    'resultBundle': 'Tests.xcresult',
+    'attachmentsManifest': 'Screenshots/manifest.json',
+}
+Path('Build/CAPTURE-DIAGNOSTIC.json').write_text(json.dumps(report, indent=2) + '\n')
+if report['xcodebuildExitStatus'] == 0:
+    summary = json.loads(Path('Build/TEST-RESULTS.json').read_text())
+    if not (summary.get('totalTestCount') == 1 and summary.get('passedTests') == 1
+            and summary.get('failedTests') == 0 and summary.get('skippedTests') == 0):
+        raise SystemExit('The targeted capture test did not execute and pass exactly once.')
+PY
+
 if [ "$PIXLI_TEST_STATUS" -ne 0 ]; then
   python3 - <<'PY'
 from pathlib import Path
@@ -92,21 +130,3 @@ for i, line in enumerate(lines):
 PY
   exit "$PIXLI_TEST_STATUS"
 fi
-
-python3 - <<'PY'
-import json
-from pathlib import Path
-import shutil
-
-root = Path('Build/Screenshots')
-manifest = json.loads((root / 'manifest.json').read_text())
-attachments = [item for test in manifest for item in test['attachments']]
-for name in ['Pixli-Camera', 'Pixli-Chats', 'Pixli-Stories', 'Pixli-Viewer',
-             'Pixli-MyChat', 'Pixli-Composer', 'Pixli-StoryViewer', 'Pixli-NativeTabs']:
-    matches = [item for item in attachments if item['suggestedHumanReadableName'].startswith(name)]
-    if not matches:
-        raise SystemExit(f'Missing native interface capture: {name}')
-    item = max(matches, key=lambda value: str(value.get('timestamp', '')))
-    shutil.copyfile(root / item['exportedFileName'], Path('Build') / (name + '.png'))
-PY
-python3 scripts/package.py --record-validation
