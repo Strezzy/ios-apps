@@ -4,7 +4,7 @@ This development-preview update rebuilds the camera and navigation flow, groups 
 
 ## Changed
 
-- **Native system navigation:** SwiftUI TabView supplies iOS's Liquid Glass tab bar, including its press/drag interaction. Selected symbols are filled and cyan. From Camera, a leftward swipe opens Chats and a rightward swipe opens Stories.
+- **Native system navigation:** SwiftUI TabView supplies iOS's Liquid Glass tab bar, including its press/drag interaction and filled selected symbols. Pixli requests cyan selection tint; iOS manages contrast and can use white on the dark Camera bar. From Camera, a leftward swipe opens Chats and a rightward swipe opens Stories.
 - **Full-screen camera:** the preview extends behind floating controls. The active camera's rotation coordinator drives preview/capture angles, including camera switches and preview reattachment. Front preview and capture are mirrored.
 - **One shutter:** tap for a photo; hold for video; release to finish. Recording stops automatically at **20 seconds**. The Photo/Video switch is removed. Cancelled or released permission requests cannot start a recording later.
 - **In-place sending:** capture/import becomes a draft in the same screen. Destination, recipient circles, and the duration wheel are inline. Sending does not require another capture screen or recipient sheet. Partial-send retries retain the destinations already saved or queued.

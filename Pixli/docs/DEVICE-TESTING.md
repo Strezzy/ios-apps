@@ -15,7 +15,7 @@ The release's attached reports identify its actual automated results. The test s
 ## Native navigation and screen coverage
 
 - From Camera, move the finger **left** to open Chats. Return to Camera and move **right** to open Stories.
-- Tap every native tab. Press and drag across the tab bar to inspect the system's Liquid Glass touch lens and selection behavior. The selected icon should use its filled cyan appearance.
+- Tap every native tab. Press and drag across the tab bar to inspect the system's Liquid Glass touch lens and selection behavior. Check the filled selected icon and the system's selection tint and contrast. Pixli requests cyan; the dark Camera bar can render the selected icon white.
 - Check that the camera preview extends behind the floating controls and to all screen edges without an unintended panel, white strip, or exposed background. Compare bright and dark scenes. Aspect-fill preview cropping is expected; check the captured file separately for orientation and dimensions.
 - Confirm the tab bar hides while composing, inside a conversation, and while viewing a Pixel or Story, then returns at the appropriate parent page.
 - Verify that tapping a Story's left/right area never swipes the underlying page. Repeatedly close and reopen the same author's bubble, including quickly during the dismissal fade; it should begin with a fresh viewer.

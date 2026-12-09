@@ -14,10 +14,14 @@ enum PreviewFixtures {
         }
     }
 
-    static func imageData() -> Data {
+    static func imageData() -> Data { encodedImageData }
+
+    // Preparation warms both caches so camera updates never redraw or encode
+    // the fixture while the shutter is tracking a touch.
+    static let image: UIImage = {
         let size = CGSize(width: 700, height: 1000)
         let renderer = UIGraphicsImageRenderer(size: size)
-        return renderer.pngData { context in
+        return renderer.image { context in
             let cg = context.cgContext
             let colors = [UIColor(red: 0.02, green: 0.09, blue: 0.19, alpha: 1).cgColor,
                           UIColor(red: 0.02, green: 0.62, blue: 0.78, alpha: 1).cgColor] as CFArray
@@ -37,6 +41,8 @@ enum PreviewFixtures {
             let subWidth = (sub as NSString).size(withAttributes: subAttributes).width
             (sub as NSString).draw(at: CGPoint(x: (700 - subWidth) / 2, y: 495), withAttributes: subAttributes)
         }
-    }
+    }()
+
+    private static let encodedImageData: Data = image.pngData()!
 }
 #endif

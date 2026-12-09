@@ -136,7 +136,7 @@ struct CameraPage: View {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
             // An explicit simulator fixture makes edge coverage inspectable.
-            Image(uiImage: UIImage(data: PreviewFixtures.imageData())!).resizable().scaledToFill()
+            Image(uiImage: PreviewFixtures.image).resizable().scaledToFill()
                 .frame(maxWidth: .infinity, maxHeight: .infinity).clipped().accessibilityHidden(true)
         } else { CameraPreview(controller: camera) }
         #else

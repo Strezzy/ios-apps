@@ -14,7 +14,7 @@ Release attachments include source, the generated Xcode project, build/test repo
 
 ## Camera and navigation
 
-The app opens on **Camera**. A literal leftward finger swipe opens **Chats**; a rightward swipe opens **Stories**. The native system tab bar also selects these pages, using iOS's Liquid Glass press/drag interaction and cyan filled symbols for the selected page. The tab bar hides during media viewing, sending, and an open conversation.
+The app opens on **Camera**. A literal leftward finger swipe opens **Chats**; a rightward swipe opens **Stories**. The native system tab bar also selects these pages, using iOS's Liquid Glass press/drag interaction and filled selected symbols. Pixli requests cyan selection tint, while iOS manages contrast for the current appearance; the dark Camera bar can render the selected symbol white. The tab bar hides during media viewing, sending, and an open conversation.
 
 The camera preview fills the display behind its floating controls. It uses aspect-fill framing, so the preview may crop the edges of the camera image. The saved photo or video retains its supplied media dimensions. The pixie button opens profile/settings, and the friend button opens invitations and nearby sharing. Set your name in Settings before sharing an invitation.
 
