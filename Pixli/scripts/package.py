@@ -116,7 +116,7 @@ def verify_validation():
     require('** BUILD SUCCEEDED **' in (BUILD / 'device-build.log').read_text(), 'Native release build did not succeed.')
     test_log = (BUILD / 'test.log').read_text(errors='replace')
     require('** TEST SUCCEEDED **' in test_log, 'Fresh XCTest run did not succeed.')
-    require(tests.get('failedTests') == 0 and tests.get('passedTests', 0) >= 66
+    require(tests.get('failedTests') == 0 and tests.get('passedTests', 0) >= 67
             and tests.get('skippedTests', 0) == 0, 'XCTest summary has failures, skipped tests or too few executed tests.')
     for suite in ['CameraRecordingRequestTests', 'ChatThreadsTests', 'MediaPipelineTests',
                   'PixelCryptoTests', 'PixelStoreTests', 'RelayValidationTests',

@@ -214,7 +214,7 @@ final class PixliUITests: XCTestCase {
         app.terminate()
     }
 
-    func testInboxPillsKeepAvatarAndBodyActionsSeparateAndUpdateUnreadState() {
+    func testInboxPillsExposeGridUnreadRingsAndConversationButtons() {
         let app = launch()
         selectTab("Chats", in: app)
         let own = app.buttons["pixli.thread.self"]
@@ -247,8 +247,26 @@ final class PixliUITests: XCTestCase {
         XCTAssertFalse(app.buttons["pixli.viewer.close"].exists)
         let receivedPhoto = pixelButtons(app, containing: "Photo Pixel").firstMatch
         XCTAssertTrue(receivedPhoto.waitForExistence(timeout: 5))
-        let photoIdentifier = receivedPhoto.identifier
         XCTAssertTrue(receivedPhoto.label.contains("New Pixel"))
+        app.buttons["pixli.chat.back"].tap()
+        XCTAssertTrue(waitForHittable(mayaAvatar, timeout: 5))
+        app.terminate()
+    }
+
+    func testAvatarPhotoOpeningUpdatesUnreadStateAndReturnsToInbox() {
+        let app = launch()
+        selectTab("Chats", in: app)
+        let maya = thread("Maya", in: app)
+        let mayaIdentifier = maya.identifier
+        let mayaAvatar = avatar(for: maya, in: app)
+        XCTAssertTrue(waitForValue(maya, containing: "1 unread photo", timeout: 5))
+        XCTAssertTrue(waitForValue(maya, containing: "1 unread text", timeout: 5))
+        XCTAssertTrue(waitForExactLabel(mayaAvatar, "Open photo from Maya", timeout: 5))
+        XCTAssertTrue(waitForValue(mayaAvatar, containing: "Blue ring, new photo or video", timeout: 5))
+
+        // Keep the prior conversation visit in this regression's navigation history.
+        app.buttons[mayaIdentifier].tap()
+        XCTAssertTrue(app.buttons["pixli.chat.back"].waitForExistence(timeout: 5))
         app.buttons["pixli.chat.back"].tap()
         XCTAssertTrue(waitForHittable(mayaAvatar, timeout: 5))
 
@@ -258,10 +276,17 @@ final class PixliUITests: XCTestCase {
         assertPhotoShown(in: app, mediaIdentifier: "pixli.viewer.media")
         XCTAssertFalse(app.buttons["pixli.viewer.download"].exists)
         app.buttons["pixli.viewer.close"].tap()
-        XCTAssertTrue(waitForHittable(maya, timeout: 5))
+        let viewerClosed = waitForDisappearance(app.buttons["pixli.viewer.close"], timeout: 5)
+        if !viewerClosed { captureInboxReturnFailure(in: app) }
+        XCTAssertTrue(viewerClosed, "Closing the photo must remove the viewer before restoring the inbox.")
+        // Resolve the current native Button by its stable identity after dismissal.
+        let returnedMaya = app.buttons[mayaIdentifier]
+        let returnedToInbox = waitForHittable(returnedMaya, timeout: 10)
+        if !returnedToInbox { captureInboxReturnFailure(in: app) }
+        XCTAssertTrue(returnedToInbox, "The inbox's Maya button must be present and hittable after closing the photo.")
         XCTAssertFalse(app.buttons["pixli.chat.back"].exists, "Quick-opening a photo must not enter a conversation underneath it.")
-        XCTAssertTrue(waitForValue(maya, containing: "0 unread photo", timeout: 5))
-        XCTAssertTrue(waitForValue(maya, containing: "1 unread text", timeout: 5))
+        XCTAssertTrue(waitForValue(returnedMaya, containing: "0 unread photo", timeout: 5))
+        XCTAssertTrue(waitForValue(returnedMaya, containing: "1 unread text", timeout: 5))
         XCTAssertTrue(waitForExactLabel(mayaAvatar, "Open chat with Maya", timeout: 5))
         XCTAssertTrue(waitForValue(mayaAvatar, containing: "Yellow ring, new text", timeout: 5))
 
@@ -269,7 +294,9 @@ final class PixliUITests: XCTestCase {
         // remaining text must clear its separate unread state as well.
         mayaAvatar.tap()
         XCTAssertTrue(app.buttons["pixli.chat.back"].waitForExistence(timeout: 5))
-        let consumed = app.buttons[photoIdentifier]
+        let photos = pixelButtons(app, containing: "Photo Pixel")
+        XCTAssertEqual(photos.count, 1, "Maya's fixture conversation contains one photo.")
+        let consumed = photos.firstMatch
         XCTAssertTrue(waitForLabel(consumed, containing: "Opened · gone", timeout: 5))
         XCTAssertFalse(consumed.isEnabled)
         let text = pixelButtons(app, containing: "Text Pixel").firstMatch
@@ -279,8 +306,8 @@ final class PixliUITests: XCTestCase {
         app.buttons["pixli.viewer.close"].tap()
         XCTAssertTrue(app.buttons["pixli.chat.back"].waitForExistence(timeout: 5))
         app.buttons["pixli.chat.back"].tap()
-        XCTAssertTrue(waitForValue(maya, containing: "0 unread photo", timeout: 5))
-        XCTAssertTrue(waitForValue(maya, containing: "0 unread text", timeout: 5))
+        XCTAssertTrue(waitForValue(app.buttons[mayaIdentifier], containing: "0 unread photo", timeout: 5))
+        XCTAssertTrue(waitForValue(app.buttons[mayaIdentifier], containing: "0 unread text", timeout: 5))
         app.terminate()
     }
 
@@ -391,7 +418,10 @@ final class PixliUITests: XCTestCase {
                                         "pixli.thread.", "pixli.thread.avatar."))
     }
     private func thread(_ title: String, in app: XCUIApplication) -> XCUIElement {
-        threadBodies(app).matching(NSPredicate(format: "label == %@", title)).firstMatch
+        // Discover by the user-facing title once, then keep later queries exact.
+        let match = threadBodies(app).matching(NSPredicate(format: "label == %@", title)).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 5), "Expected the native \(title) conversation button.")
+        return app.buttons[match.identifier]
     }
     private func avatar(for thread: XCUIElement, in app: XCUIApplication) -> XCUIElement {
         let id = String(thread.identifier.dropFirst("pixli.thread.".count))
@@ -448,6 +478,16 @@ final class PixliUITests: XCTestCase {
     private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
         return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
+    private func captureInboxReturnFailure(in app: XCUIApplication) {
+        let hierarchy = XCTAttachment(string: app.debugDescription)
+        hierarchy.name = "Inbox return accessibility hierarchy"
+        hierarchy.lifetime = .keepAlways
+        add(hierarchy)
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "Inbox return failure"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
     private func capture(_ name: String) {
         let ready = expectation(description: "Settled screen")
