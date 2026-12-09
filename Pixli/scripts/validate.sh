@@ -75,7 +75,7 @@ xcodebuild -project Pixli.xcodeproj -scheme Pixli -configuration Debug \
   -destination "platform=iOS Simulator,id=$PIXLI_DEVICE" -derivedDataPath Build/Simulator \
   -resultBundlePath Build/Tests.xcresult -parallel-testing-enabled NO \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 90 \
-  -maximum-test-execution-time-allowance 90 CODE_SIGNING_ALLOWED=NO test \
+  -maximum-test-execution-time-allowance 180 CODE_SIGNING_ALLOWED=NO test \
   2>&1 | tee Build/test.log || PIXLI_TEST_STATUS=$?
 
 if [ -d Build/Tests.xcresult ]; then

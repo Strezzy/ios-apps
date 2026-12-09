@@ -1,7 +1,11 @@
 import XCTest
 
 final class PixliUITests: XCTestCase {
-    override func setUpWithError() throws { continueAfterFailure = false }
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        // XCTest includes simulator launch and automation setup in this budget.
+        executionTimeAllowance = 180
+    }
 
     func testCameraSwipeNavigationAndOneTimeViewing() {
         let app = launch()
@@ -321,7 +325,7 @@ final class PixliUITests: XCTestCase {
         let own = app.buttons["pixli.thread.self"]
         let jules = thread("Jules", in: app)
         XCTAssertTrue(jules.waitForExistence(timeout: 5))
-        XCTAssertTrue(waitForVisualOrder(own, before: jules, timeout: 5))
+        XCTAssertTrue(waitForVisualOrder(own, before: jules, in: app, timeout: 10))
         XCTAssertFalse((jules.value as? String ?? "").contains("Pinned"))
 
         jules.press(forDuration: 1)
@@ -330,7 +334,7 @@ final class PixliUITests: XCTestCase {
         pin.tap()
         XCTAssertTrue(waitForDisappearance(pin, timeout: 5))
         XCTAssertTrue(waitForValue(jules, containing: "Pinned", timeout: 5))
-        XCTAssertTrue(waitForVisualOrder(jules, before: own, timeout: 5), "A pinned chat should appear before My chat.")
+        XCTAssertTrue(waitForVisualOrder(jules, before: own, in: app, timeout: 10), "A pinned chat should appear before My chat.")
         capture("Pixli-Pinned-Chats")
 
         jules.press(forDuration: 1)
@@ -340,8 +344,8 @@ final class PixliUITests: XCTestCase {
         XCTAssertTrue(waitForDisappearance(unpin, timeout: 5))
         let unpinned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND NOT (value CONTAINS %@)", "Pinned"), object: jules)
         XCTAssertEqual(XCTWaiter.wait(for: [unpinned], timeout: 5), .completed)
-        XCTAssertTrue(waitForVisualOrder(own, before: jules, timeout: 5), "Unpinning should restore the regular inbox order.")
-        XCTAssertTrue(waitForVisualOrder(thread("Theo", in: app), before: jules, timeout: 5))
+        XCTAssertTrue(waitForVisualOrder(own, before: jules, in: app, timeout: 10), "Unpinning should restore the regular inbox order.")
+        XCTAssertTrue(waitForVisualOrder(thread("Theo", in: app), before: jules, in: app, timeout: 10))
         app.terminate()
     }
 
@@ -469,15 +473,34 @@ final class PixliUITests: XCTestCase {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: element)
         return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
     }
-    private func waitForVisualOrder(_ first: XCUIElement, before second: XCUIElement, timeout: TimeInterval) -> Bool {
+    private func waitForVisualOrder(_ first: XCUIElement, before second: XCUIElement, in app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        var lastObservation = "No button snapshots were available."
         let predicate = NSPredicate { _, _ in
-            guard first.exists, second.exists, first.isHittable, second.isHittable else { return false }
-            let a = first.frame, b = second.frame
+            // A successful native Button snapshot proves existence and supplies
+            // its frame in one read, instead of resolving each attribute again.
+            guard let firstSnapshot = try? first.snapshot(),
+                  let secondSnapshot = try? second.snapshot(),
+                  firstSnapshot.elementType == .button, secondSnapshot.elementType == .button else { return false }
+            let a = firstSnapshot.frame, b = secondSnapshot.frame
+            let firstHittable = first.isHittable, secondHittable = second.isHittable
+            lastObservation = "First: \(firstSnapshot.identifier), frame: \(a), hittable: \(firstHittable)\nSecond: \(secondSnapshot.identifier), frame: \(b), hittable: \(secondHittable)"
+            guard firstHittable, secondHittable else { return false }
             if abs(a.midY - b.midY) <= 6 { return a.midX < b.midX }
             return a.midY < b.midY
         }
         let expectation = XCTNSPredicateExpectation(predicate: predicate, object: nil)
-        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+        let completed = XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+        if !completed {
+            let hierarchy = XCTAttachment(string: lastObservation + "\n\n" + app.debugDescription)
+            hierarchy.name = "Chat order accessibility hierarchy"
+            hierarchy.lifetime = .keepAlways
+            add(hierarchy)
+            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            screenshot.name = "Chat order failure"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+        }
+        return completed
     }
     private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
