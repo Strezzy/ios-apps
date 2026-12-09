@@ -49,12 +49,6 @@ struct CameraPage: View {
 
     var body: some View {
         ZStack {
-            preview
-                .ignoresSafeArea(.container)
-                .accessibilityIdentifier("pixli.camera.preview")
-            LinearGradient(colors: [.black.opacity(0.38), .clear, .clear, .black.opacity(0.48)],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea(.container).allowsHitTesting(false)
             if !usesPreviewFixture && camera.phase != .ready && !recording { unavailable }
             VStack(spacing: 0) {
                 HStack {
@@ -109,6 +103,19 @@ struct CameraPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            GeometryReader { proxy in
+                ZStack {
+                    preview.accessibilityIdentifier("pixli.camera.preview")
+                    LinearGradient(colors: [.black.opacity(0.38), .clear, .clear, .black.opacity(0.48)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .allowsHitTesting(false)
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
+            }
+            .ignoresSafeArea(.container)
+        }
         .background(Color.black.ignoresSafeArea(.container))
         .onChange(of: selection) { _, item in if let item { importItem(item) } }
         .onChange(of: scenePhase) { _, phase in

@@ -33,7 +33,7 @@ struct StoriesView: View {
                                             name: group.authorID == store.identity.id ? "Your story" : currentName(for: group))
                             }
                             .buttonStyle(.plain)
-                            .accessibilityElement(children: .ignore)
+                            .accessibilityAddTraits(.isButton)
                             .accessibilityLabel("\(group.authorID == store.identity.id ? "Your story" : currentName(for: group)), \(group.posts.count) \(group.posts.count == 1 ? "post" : "posts")")
                             .accessibilityHint("Plays this person's story from the beginning")
                             .accessibilityIdentifier("pixli.story.author.\(group.authorID)")
@@ -43,7 +43,6 @@ struct StoriesView: View {
                 }.scrollIndicators(.hidden)
             }
         }
-        .accessibilityIdentifier("pixli.stories.page")
         .task(id: nextExpiry) {
             guard let expiry = nextExpiry else { return }
             do { try await Task.sleep(for: .seconds(max(0, expiry.timeIntervalSinceNow))) }

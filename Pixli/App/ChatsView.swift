@@ -34,7 +34,6 @@ struct ChatsView: View {
                 inbox.transition(.opacity)
             }
         }
-        .accessibilityIdentifier("pixli.chats.page")
         .onAppear { onConversationChanged(activeThread != nil) }
         .onDisappear { onConversationChanged(false) }
         .onChange(of: activeThreadID) { _, _ in onConversationChanged(activeThread != nil) }

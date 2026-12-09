@@ -5,6 +5,8 @@ final class PixliUITests: XCTestCase {
 
     func testCameraSwipeNavigationAndOneTimeViewing() {
         let app = launch()
+        assertControlsWithinScreen([app.buttons["pixli.settings"], app.buttons["Add a friend"],
+                                    app.buttons["Toggle flash"], app.buttons["pixli.camera.flip"]], in: app)
         capture("Pixli-Camera")
 
         // Literal finger directions: left opens Chats, right opens Stories.
@@ -88,6 +90,8 @@ final class PixliUITests: XCTestCase {
         XCTAssertTrue(app.buttons["pixli.destination.pixel"].isSelected)
         XCTAssertTrue(app.buttons["pixli.recipient.self"].isSelected, "The camera opened from My chat must keep that recipient selected.")
         XCTAssertTrue(app.buttons["pixli.send.confirm"].isEnabled)
+        assertControlsWithinScreen([app.buttons["pixli.composer.close"], app.buttons["pixli.duration"],
+                                    app.buttons["pixli.send.confirm"]], in: app)
         app.buttons["pixli.duration"].tap()
         XCTAssertTrue(element("pixli.duration.wheel", in: app).waitForExistence(timeout: 5))
         let wheel = app.pickerWheels.firstMatch
@@ -202,6 +206,9 @@ final class PixliUITests: XCTestCase {
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]
+        app.terminate()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 5), "The previous app host must stop before a new interface session.")
+        XCUIDevice.shared.press(.home)
         XCUIDevice.shared.orientation = .portrait
         app.launch()
         XCTAssertTrue(app.buttons["pixli.camera.shutter"].waitForExistence(timeout: 15))
@@ -211,6 +218,18 @@ final class PixliUITests: XCTestCase {
         let tab = app.tabBars.buttons[name]
         XCTAssertTrue(tab.waitForExistence(timeout: 5), "Expected native \(name) tab.")
         tab.tap()
+    }
+    private func assertControlsWithinScreen(_ controls: [XCUIElement], in app: XCUIApplication) {
+        let screen = app.windows.firstMatch.frame
+        for control in controls {
+            XCTAssertTrue(control.exists)
+            XCTAssertTrue(control.isHittable)
+            let frame = control.frame
+            XCTAssertGreaterThanOrEqual(frame.minX, screen.minX, "\(control.label) extends past the left edge.")
+            XCTAssertLessThanOrEqual(frame.maxX, screen.maxX, "\(control.label) extends past the right edge.")
+            XCTAssertGreaterThanOrEqual(frame.minY, screen.minY, "\(control.label) extends past the top edge.")
+            XCTAssertLessThanOrEqual(frame.maxY, screen.maxY, "\(control.label) extends past the bottom edge.")
+        }
     }
     private func openMyChat(_ app: XCUIApplication) {
         selectTab("Chats", in: app)

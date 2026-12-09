@@ -56,7 +56,6 @@ struct ChatConversationView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-        .accessibilityIdentifier("pixli.conversation.\(thread.id)")
         .onDisappear { inputFocused = false }
         .alert("Couldn't send", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") { error = nil }
@@ -70,6 +69,7 @@ struct ChatConversationView: View {
             PixliAvatar(name: thread.title, size: 39, isSelf: thread.isSelf)
             VStack(alignment: .leading, spacing: 3) {
                 Text(thread.title).font(.headline).lineLimit(1)
+                    .accessibilityIdentifier("pixli.conversation.\(thread.id)")
                 Text(thread.isSelf ? "You" : (messenger.connectedIDs.contains(thread.id) ? "Connected nearby" : "Pixels stay queued until delivery"))
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }

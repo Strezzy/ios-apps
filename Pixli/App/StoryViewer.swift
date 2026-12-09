@@ -44,7 +44,6 @@ struct StoryViewer: View {
         }
         .preferredColorScheme(.dark)
         .statusBarHidden()
-        .accessibilityIdentifier("pixli.story.viewer")
         .simultaneousGesture(DragGesture(minimumDistance: 35).onEnded { value in
             if value.translation.height > 65 && abs(value.translation.height) > abs(value.translation.width) { close() }
         })

@@ -30,13 +30,6 @@ struct PixelComposer: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
-            MediaSurface(data: media.data, kind: media.kind, filename: media.filename,
-                         playing: scenePhase == .active, filling: true)
-                .ignoresSafeArea(.container)
-            LinearGradient(colors: [.black.opacity(0.48), .clear, .clear, .black.opacity(0.78)],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea().allowsHitTesting(false)
             VStack(spacing: 0) {
                 header
                 Spacer(minLength: 20)
@@ -54,7 +47,22 @@ struct PixelComposer: View {
                 .padding(.horizontal, 22).padding(.top, 30).padding(.bottom, 22)
             }
         }
-        .accessibilityIdentifier("pixli.composer")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            GeometryReader { proxy in
+                ZStack {
+                    Color.black
+                    MediaSurface(data: media.data, kind: media.kind, filename: media.filename,
+                                 playing: scenePhase == .active, filling: true)
+                    LinearGradient(colors: [.black.opacity(0.48), .clear, .clear, .black.opacity(0.78)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .allowsHitTesting(false)
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
+            }
+            .ignoresSafeArea(.container)
+        }
         .preferredColorScheme(.dark)
         .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: showWheel)
         .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: isStory)
@@ -103,7 +111,10 @@ struct PixelComposer: View {
             .disabled(isStory || selectionLocked).accessibilityLabel("View duration")
             .accessibilityIdentifier("pixli.duration")
         }
-        .overlay { Text("New Pixel").font(.subheadline.weight(.semibold)).foregroundStyle(.white).allowsHitTesting(false) }
+        .overlay {
+            Text("New Pixel").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                .accessibilityIdentifier("pixli.composer").allowsHitTesting(false)
+        }
         .padding(.horizontal, 20).padding(.top, 12)
     }
 
