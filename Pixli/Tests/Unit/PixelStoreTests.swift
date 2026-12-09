@@ -194,20 +194,21 @@ final class PixelStoreTests: XCTestCase {
 
     func testPinPreferencesSurviveRestartAndInvitationRefreshThenUnpin() async throws {
         try await MainActor.run {
-            let (store, directory, vault) = try temporaryStore()
-            let (other, otherDirectory, _) = try temporaryStore()
+            let time = Date(timeIntervalSince1970: 1_800_000_000)
+            let (store, directory, vault) = try temporaryStore(now: { time })
+            let (other, otherDirectory, _) = try temporaryStore(now: { time })
             defer { for directory in [directory, otherDirectory] { try? FileManager.default.removeItem(at: directory) } }
             try store.addFriend(other.identity)
             try store.setPinned(true, friendID: other.identity.id)
             let pinnedAt = try XCTUnwrap(store.friends.first?.pinnedAt)
             try store.setPinned(true, friendID: other.identity.id)
             try store.addFriend(other.identity)
-            let restarted = try PixelStore(directory: directory, vault: vault)
+            let restarted = try PixelStore(directory: directory, vault: vault, now: { time })
             XCTAssertEqual(restarted.friends.first?.pinnedAt, pinnedAt)
             XCTAssertTrue(try XCTUnwrap(restarted.friends.first).isPinned)
             XCTAssertThrowsError(try restarted.setPinned(true, friendID: "not-a-friend"))
             try restarted.setPinned(false, friendID: other.identity.id)
-            let unpinned = try PixelStore(directory: directory, vault: vault)
+            let unpinned = try PixelStore(directory: directory, vault: vault, now: { time })
             XCTAssertFalse(try XCTUnwrap(unpinned.friends.first).isPinned)
             XCTAssertNil(unpinned.friends.first?.pinnedAt)
         }

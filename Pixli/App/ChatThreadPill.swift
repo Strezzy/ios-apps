@@ -112,7 +112,6 @@ struct ChatThreadPill: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel(thread.title)
             .accessibilityValue(accessibilitySummary)
             .accessibilityHint(thread.isSelf ? "Opens your conversation" : "Opens the conversation. Touch and hold to pin.")
