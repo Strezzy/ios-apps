@@ -57,15 +57,15 @@ final class CameraRotationObserver {
         observations.append(next.observe(\.videoRotationAngleForHorizonLevelPreview, options: .new) { [weak self] source, change in
             guard let angle = change.newValue else { return }
             MainActor.assumeIsolated {
-                guard let self, coordinator === source else { return }
-                applyPreview(angle)
+                guard let self, self.coordinator === source else { return }
+                self.applyPreview(angle)
             }
         })
         observations.append(next.observe(\.videoRotationAngleForHorizonLevelCapture, options: .new) { [weak self] source, change in
             guard let angle = change.newValue else { return }
             MainActor.assumeIsolated {
-                guard let self, coordinator === source, let currentDevice = self.device else { return }
-                onCaptureAngle?(angle, currentDevice.uniqueID)
+                guard let self, self.coordinator === source, let currentDevice = self.device else { return }
+                self.onCaptureAngle?(angle, currentDevice.uniqueID)
             }
         })
     }
