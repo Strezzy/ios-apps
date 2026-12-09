@@ -130,8 +130,6 @@ final class PixliUITests: XCTestCase {
         authors.firstMatch.tap()
         let position = app.staticTexts["pixli.story.position"]
         XCTAssertTrue(waitForExactLabel(position, "1 / 3", timeout: 5))
-        XCTAssertTrue(element("pixli.story.media", in: app).waitForExistence(timeout: 5))
-        capture("Pixli-StoryViewer")
 
         app.buttons["pixli.story.next"].tap()
         XCTAssertTrue(waitForExactLabel(position, "2 / 3", timeout: 3))
@@ -173,6 +171,12 @@ final class PixliUITests: XCTestCase {
         app.buttons["pixli.send.confirm"].tap()
         XCTAssertTrue(authors.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(authors.firstMatch.label.contains("3 posts"))
+
+        // Collect the screenshot only after timed navigation checks are complete;
+        // capture overhead must not consume the first post's five-second deadline.
+        authors.firstMatch.tap()
+        XCTAssertTrue(element("pixli.story.media", in: app).waitForExistence(timeout: 5))
+        capture("Pixli-StoryViewer")
         app.terminate()
     }
 
