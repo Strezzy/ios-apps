@@ -93,9 +93,15 @@ struct PixliRootView: View {
                 } label: { tabLabel(.stories) }
 
                 Tab(value: PixliPage.camera) {
-                    cameraContent
-                        .toolbar(hideTabs ? .hidden : .visible, for: .tabBar)
-                        .toolbarColorScheme(.dark, for: .tabBar)
+                    CameraFlowView(camera: camera,
+                        captureRecipientID: $captureRecipientID, captureAsStory: $captureAsStory,
+                        onSettings: { showSettings = true }, onFriends: { showFriends = true },
+                        onShutterInteraction: { shutterPressed = $0 }, onSwipe: handleSwipe,
+                        onSent: { isStory in
+                            camera.captured = nil
+                            captureRecipientID = nil; captureAsStory = false
+                            go(isStory ? .stories : .chats)
+                        })
                 } label: { tabLabel(.camera) }
 
                 Tab(value: PixliPage.chats) {
@@ -158,43 +164,23 @@ struct PixliRootView: View {
         }
     }
 
-    @ViewBuilder private var cameraContent: some View {
-        ZStack {
-            if let media = camera.captured {
-                PixelComposer(media: media, initialRecipientID: captureRecipientID, initialStory: captureAsStory,
-                    onDiscard: { camera.captured = nil },
-                    onSent: { isStory in
-                        camera.captured = nil
-                        captureRecipientID = nil; captureAsStory = false
-                        go(isStory ? .stories : .chats)
-                    })
-                    .id(media.id).transition(.opacity)
-            } else {
-                CameraPage(camera: camera, onSettings: { showSettings = true },
-                           onFriends: { showFriends = true },
-                           onShutterInteraction: { shutterPressed = $0 })
-                    .contentShape(Rectangle()).simultaneousGesture(pageSwipe)
-                    .transition(.opacity)
-            }
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: camera.captured?.id)
-    }
-
     private func tabLabel(_ item: PixliPage) -> some View {
         Label(item.title, systemImage: page == item ? item.selectedSymbol : item.symbol)
             .accessibilityIdentifier("pixli.tab.\(item.title.lowercased())")
     }
 
     private var pageSwipe: some Gesture {
-        DragGesture(minimumDistance: 36).onEnded { value in
-            guard camera.captured == nil, !viewingMedia, !shutterPressed,
-                  !camera.isRecordingBusy, !camera.isCapturing,
-                  !(page == .chats && conversationOpen),
-                  abs(value.translation.width) > 70,
-                  abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
-            let offset = value.translation.width < 0 ? 1 : -1
-            if let next = PixliPage(rawValue: page.rawValue + offset) { go(next) }
-        }
+        DragGesture(minimumDistance: 36).onEnded { handleSwipe($0.translation) }
+    }
+
+    private func handleSwipe(_ translation: CGSize) {
+        guard camera.captured == nil, !viewingMedia, !shutterPressed,
+              !camera.isRecordingBusy, !camera.isCapturing,
+              !(page == .chats && conversationOpen),
+              abs(translation.width) > 70,
+              abs(translation.width) > abs(translation.height) * 1.5 else { return }
+        let offset = translation.width < 0 ? 1 : -1
+        if let next = PixliPage(rawValue: page.rawValue + offset) { go(next) }
     }
 
     private func openCamera(recipient: String?, story: Bool) {

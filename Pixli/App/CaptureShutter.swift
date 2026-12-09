@@ -73,8 +73,14 @@ struct CaptureShutter: UIViewRepresentable {
             return true
         }
         override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool { true }
-        override func endTracking(_ touch: UITouch?, with event: UIEvent?) { finish(cancelled: false) }
-        override func cancelTracking(with event: UIEvent?) { finish(cancelled: true) }
+        override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+            super.endTracking(touch, with: event)
+            finish(cancelled: false)
+        }
+        override func cancelTracking(with event: UIEvent?) {
+            super.cancelTracking(with: event)
+            finish(cancelled: true)
+        }
         override func accessibilityActivate() -> Bool {
             guard isEnabled else { return false }
             onPhoto?()

@@ -82,7 +82,7 @@ final class PixliUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Video"].exists)
         app.buttons["pixli.camera.shutter"].tap()
 
-        XCTAssertTrue(element("pixli.composer", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["pixli.send.confirm"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.sheets.firstMatch.exists, "Captured media must stay in the camera's inline composer.")
         XCTAssertTrue(app.buttons["pixli.destination.pixel"].exists)
         XCTAssertTrue(app.buttons["pixli.destination.story"].exists)
@@ -162,6 +162,17 @@ final class PixliUITests: XCTestCase {
         app.buttons["pixli.story.close"].tap()
         XCTAssertTrue(authors.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(authors.firstMatch.label.contains("2 posts"), "The deleted post must be removed from the author's story.")
+
+        // A later visit to the camera must receive the current Story destination.
+        app.buttons["Create a story"].tap()
+        XCTAssertTrue(app.buttons["pixli.camera.shutter"].waitForExistence(timeout: 5))
+        app.buttons["pixli.camera.shutter"].tap()
+        XCTAssertTrue(app.buttons["pixli.send.confirm"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["pixli.destination.story"].isSelected)
+        XCTAssertFalse(app.sheets.firstMatch.exists)
+        app.buttons["pixli.send.confirm"].tap()
+        XCTAssertTrue(authors.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(authors.firstMatch.label.contains("3 posts"))
         app.terminate()
     }
 
