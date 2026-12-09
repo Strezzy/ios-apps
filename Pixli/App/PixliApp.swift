@@ -48,7 +48,10 @@ struct PixliSession: View {
 enum PixliPage: Int, CaseIterable {
     case stories, camera, chats
     var title: String { switch self { case .stories: "Stories"; case .camera: "Camera"; case .chats: "Chats" } }
-    var symbol: String { switch self { case .stories: "circle.dashed.inset.filled"; case .camera: "camera.fill"; case .chats: "bubble.left.and.bubble.right" } }
+    var symbol: String { switch self { case .stories: "circle.dashed"; case .camera: "camera"; case .chats: "bubble.left.and.bubble.right" } }
+    var selectedSymbol: String {
+        switch self { case .stories: "circle.inset.filled"; case .camera: "camera.fill"; case .chats: "bubble.left.and.bubble.right.fill" }
+    }
 }
 
 struct PixliRootView: View {
@@ -61,43 +64,81 @@ struct PixliRootView: View {
     @State private var showSettings = false
     @State private var showFriends = false
     @State private var viewedPixel: StoredPixel?
+    @State private var viewedStory: StorySelection?
+    @State private var conversationOpen = false
+    @State private var shutterPressed = false
+    @State private var captureRecipientID: String?
+    @State private var captureAsStory = false
     @State private var notice: PixliErrorNotice?
 
+    private var viewingMedia: Bool { viewedPixel != nil || viewedStory != nil }
+    private var hideTabs: Bool {
+        viewingMedia || camera.captured != nil || (page == .chats && conversationOpen)
+    }
+
     var body: some View {
-        ZStack(alignment: .bottom) {
+        ZStack {
             if page == .camera { Color.black.ignoresSafeArea() }
             else { PixliBackground() }
+
+            // A system tab bar owns the Liquid Glass material, movable touch
+            // lens, hit testing, selection tint, and accessibility behavior.
             TabView(selection: $page) {
-                StoriesView(onOpen: { viewedPixel = $0 }, onCamera: { go(.camera) }, onFriends: { showFriends = true })
-                    .tag(PixliPage.stories)
-                CameraPage(camera: camera, onSettings: { showSettings = true }, onFriends: { showFriends = true })
-                    .tag(PixliPage.camera)
-                ChatsView(onOpen: { viewedPixel = $0 }, onFriends: { showFriends = true })
-                    .tag(PixliPage.chats)
+                Tab(value: PixliPage.stories) {
+                    StoriesView(onOpen: { viewedStory = $0 },
+                                onCamera: { openCamera(recipient: nil, story: true) },
+                                onFriends: { showFriends = true })
+                        .contentShape(Rectangle()).simultaneousGesture(pageSwipe)
+                        .toolbar(hideTabs ? .hidden : .visible, for: .tabBar)
+                } label: { tabLabel(.stories) }
+
+                Tab(value: PixliPage.camera) {
+                    cameraContent
+                        .toolbar(hideTabs ? .hidden : .visible, for: .tabBar)
+                        .toolbarColorScheme(.dark, for: .tabBar)
+                } label: { tabLabel(.camera) }
+
+                Tab(value: PixliPage.chats) {
+                    ChatsView(onOpen: { viewedPixel = $0 }, onFriends: { showFriends = true },
+                              onCamera: { openCamera(recipient: $0, story: false) },
+                              onConversationChanged: { conversationOpen = $0 })
+                        .contentShape(Rectangle()).simultaneousGesture(pageSwipe)
+                        .toolbar(hideTabs ? .hidden : .visible, for: .tabBar)
+                } label: { tabLabel(.chats) }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .accessibilityIdentifier("pixli.pages")
-            navigation
-                .padding(.horizontal, 55).padding(.bottom, 12)
-        }
-        .preferredColorScheme(page == .camera ? .dark : nil)
-        .sheet(isPresented: $showSettings) { SettingsView() }
-        .overlay {
+            .tabViewStyle(.tabBarOnly)
+            .tabBarMinimizeBehavior(.never)
+            .tint(PixliTheme.cyan)
+            .allowsHitTesting(!viewingMedia)
+            .accessibilityHidden(viewingMedia)
+
+            if let pixel = viewedPixel {
+                PixelViewer(pixel: pixel, onClose: { viewedPixel = nil })
+                    .id(pixel.id).transition(.opacity).zIndex(2)
+            }
+            if let selection = viewedStory {
+                StoryViewer(selection: selection, onClose: { viewedStory = nil })
+                    .id(selection.id).transition(.opacity).zIndex(3)
+            }
             if scenePhase != .active {
-                ZStack { PixliBackground(); Image("PixliMark").resizable().scaledToFit().frame(width: 82, height: 82).clipShape(RoundedRectangle(cornerRadius: 25)) }
-                    .ignoresSafeArea().transition(.identity)
+                ZStack {
+                    PixliBackground()
+                    Image("PixliMark").resizable().scaledToFit().frame(width: 82, height: 82)
+                        .clipShape(RoundedRectangle(cornerRadius: 25))
+                }.ignoresSafeArea().transition(.identity).zIndex(10)
             }
         }
+        .preferredColorScheme(page == .camera || viewingMedia ? .dark : nil)
+        .statusBarHidden(viewingMedia || camera.captured != nil)
+        .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showFriends) { FriendsView() }
-        .fullScreenCover(item: $camera.captured) { captured in
-            PixelComposer(media: captured) { isStory in
-                camera.captured = nil
-                go(isStory ? .stories : .chats)
-            }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewingMedia)
+        .onAppear { updateCamera(); messenger.setForeground(scenePhase == .active) }
+        .onChange(of: page) { _, next in
+            PixliTheme.haptic()
+            if next != .camera { captureRecipientID = nil; captureAsStory = false }
+            updateCamera()
         }
-        .fullScreenCover(item: $viewedPixel) { pixel in PixelViewer(pixel: pixel) }
-        .onAppear { updateCamera(); messenger.setForeground(true) }
-        .onChange(of: page) { _, _ in PixliTheme.haptic(); updateCamera() }
         .onChange(of: scenePhase) { _, phase in
             messenger.setForeground(phase == .active)
             updateCamera()
@@ -109,37 +150,66 @@ struct PixliRootView: View {
         .onChange(of: showFriends) { _, _ in updateCamera() }
         .onChange(of: showSettings) { _, _ in updateCamera() }
         .onChange(of: viewedPixel?.id) { _, _ in updateCamera() }
+        .onChange(of: viewedStory?.id) { _, _ in updateCamera() }
         .onChange(of: messenger.error) { _, error in if let error { notice = .init(message: error) } }
         .onChange(of: store.lastError) { _, error in if let error { notice = .init(message: error) } }
-        .alert(item: $notice) { error in Alert(title: Text("Connection update"), message: Text(error.message), dismissButton: .default(Text("OK"))) }
+        .alert(item: $notice) { error in
+            Alert(title: Text("Pixli update"), message: Text(error.message), dismissButton: .default(Text("OK")))
+        }
     }
 
-    private var navigation: some View {
-        HStack(spacing: 8) {
-            ForEach(PixliPage.allCases, id: \.rawValue) { item in
-                Button { go(item) } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: item.symbol).font(.system(size: 19, weight: page == item ? .semibold : .regular))
-                        Text(item.title).font(.system(size: 10, weight: .medium))
-                    }
-                    .foregroundStyle(page == item ? PixliTheme.cyan : (page == .camera ? Color.white.opacity(0.8) : .secondary))
-                    .frame(maxWidth: .infinity).frame(height: 53)
-                    .background(page == item ? PixliTheme.cyan.opacity(0.12) : Color.clear, in: Capsule())
-                    .contentShape(Capsule())
-                }.buttonStyle(.plain).accessibilityIdentifier("pixli.tab.\(item.title.lowercased())")
-                    .accessibilityAddTraits(page == item ? .isSelected : [])
+    @ViewBuilder private var cameraContent: some View {
+        ZStack {
+            if let media = camera.captured {
+                PixelComposer(media: media, initialRecipientID: captureRecipientID, initialStory: captureAsStory,
+                    onDiscard: { camera.captured = nil },
+                    onSent: { isStory in
+                        camera.captured = nil
+                        captureRecipientID = nil; captureAsStory = false
+                        go(isStory ? .stories : .chats)
+                    })
+                    .id(media.id).transition(.opacity)
+            } else {
+                CameraPage(camera: camera, onSettings: { showSettings = true },
+                           onFriends: { showFriends = true },
+                           onShutterInteraction: { shutterPressed = $0 })
+                    .contentShape(Rectangle()).simultaneousGesture(pageSwipe)
+                    .transition(.opacity)
             }
-        }.padding(6).pixliGlass(in: Capsule(), interactive: true)
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: camera.captured?.id)
     }
 
+    private func tabLabel(_ item: PixliPage) -> some View {
+        Label(item.title, systemImage: page == item ? item.selectedSymbol : item.symbol)
+            .accessibilityIdentifier("pixli.tab.\(item.title.lowercased())")
+    }
+
+    private var pageSwipe: some Gesture {
+        DragGesture(minimumDistance: 36).onEnded { value in
+            guard camera.captured == nil, !viewingMedia, !shutterPressed,
+                  !camera.isRecordingBusy, !camera.isCapturing,
+                  !(page == .chats && conversationOpen),
+                  abs(value.translation.width) > 70,
+                  abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
+            let offset = value.translation.width < 0 ? 1 : -1
+            if let next = PixliPage(rawValue: page.rawValue + offset) { go(next) }
+        }
+    }
+
+    private func openCamera(recipient: String?, story: Bool) {
+        captureRecipientID = recipient; captureAsStory = story
+        go(.camera)
+    }
     private func go(_ next: PixliPage) {
-        withAnimation(reduceMotion ? .linear(duration: 0.1) : .spring(response: 0.42, dampingFraction: 0.88)) { page = next }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { page = next }
     }
     private func updateCamera() {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("--ui-testing") { return }
         #endif
-        if page == .camera && scenePhase == .active && camera.captured == nil && !showSettings && !showFriends && viewedPixel == nil {
+        if page == .camera && scenePhase == .active && camera.captured == nil &&
+            !showSettings && !showFriends && !viewingMedia {
             camera.start()
         } else { camera.stop() }
     }

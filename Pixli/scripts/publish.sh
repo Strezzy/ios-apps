@@ -14,9 +14,9 @@ registry = json.load(open('../app-registry.json'))
 if 'com.billy.pixli' not in registry:
     raise SystemExit('Register Pixli before publishing its release.')
 release = Path('docs/RELEASE.md')
-notes = release.read_text() if release.exists() else '# Pixli 0.1.0\n\nFirst native iPhone test build.\n'
+notes = release.read_text() if release.exists() else '# Pixli\n\nNative iPhone test build.\n'
 notes += '\n## Build and checks\n\n'
-notes += f"Native arm64 Release build. {tests['passedTests']} XCTest checks passed, {tests.get('skippedTests', 0)} skipped; {server['testsRun']} mailbox checks passed. All automated checks ran afresh for this commit. The four attached interface images are native simulator screenshots.\n"
+notes += f"Native arm64 Release build. {tests['passedTests']} XCTest checks passed, {tests.get('skippedTests', 0)} skipped; {server['testsRun']} mailbox checks passed. All automated checks ran afresh for this commit. The eight attached interface images are native simulator screenshots.\n"
 if icons['status'] == 'passed':
     notes += '\nApple Icon Composer successfully rendered the Default, Dark, Clear Light and Clear Dark appearances. The attached icon PNGs and ICON-RENDER-STATUS.json record the exact artwork and tool provenance.\n'
 else:
@@ -47,6 +47,7 @@ else
     Build/BUILD-REPORT.json Build/VALIDATION-REPORT.json Build/TEST-RESULTS.json \
     Build/SERVER-TEST-RESULTS.json Build/SHA256SUMS.txt Build/Pixli-Icon.png \
     Build/Pixli-Camera.png Build/Pixli-Chats.png Build/Pixli-Stories.png Build/Pixli-Viewer.png \
+    Build/Pixli-MyChat.png Build/Pixli-Composer.png Build/Pixli-StoryViewer.png Build/Pixli-NativeTabs.png \
     "${PIXLI_ICON_ASSETS[@]}" \
     --target "$PIXLI_SOURCE" --title "Pixli $PIXLI_VERSION" \
     --notes-file Build/RELEASE-NOTES.md --draft

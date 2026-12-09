@@ -15,7 +15,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / 'Build'
 APP = BUILD / 'Device/Build/Products/Release-iphoneos/Pixli.app'
-SCREENSHOTS = ['Pixli-Camera', 'Pixli-Chats', 'Pixli-Stories', 'Pixli-Viewer']
+SCREENSHOTS = ['Pixli-Camera', 'Pixli-Chats', 'Pixli-Stories', 'Pixli-Viewer',
+               'Pixli-MyChat', 'Pixli-Composer', 'Pixli-StoryViewer', 'Pixli-NativeTabs']
 ICON_RENDITIONS = ['Default', 'Dark', 'ClearLight', 'ClearDark']
 
 
@@ -114,10 +115,15 @@ def verify_validation():
     require('** BUILD SUCCEEDED **' in (BUILD / 'device-build.log').read_text(), 'Native release build did not succeed.')
     test_log = (BUILD / 'test.log').read_text(errors='replace')
     require('** TEST SUCCEEDED **' in test_log, 'Fresh XCTest run did not succeed.')
-    require(tests.get('failedTests') == 0 and tests.get('passedTests', 0) >= 2, 'XCTest summary has failures or too few executed tests.')
-    require('PixelCryptoTests' in test_log and 'PixelStoreTests' in test_log, 'Expected cryptography and storage test suites were not executed.')
+    require(tests.get('failedTests') == 0 and tests.get('passedTests', 0) >= 44
+            and tests.get('skippedTests', 0) == 0, 'XCTest summary has failures, skipped tests or too few executed tests.')
+    for suite in ['CameraRecordingRequestTests', 'ChatThreadsTests', 'MediaPipelineTests',
+                  'PixelCryptoTests', 'PixelStoreTests', 'RelayValidationTests',
+                  'ShutterPressTests', 'StorySequenceTests', 'PixliUITests']:
+        require(suite in test_log, f'Expected test suite was not executed: {suite}')
     require(server['sourceCommit'] == build['sourceCommit'], 'Mailbox evidence belongs to a different commit.')
-    require(server['successful'] and server['testsRun'] >= 1 and not server['failures'] and not server['errors'], 'Mailbox tests did not succeed.')
+    require(server['successful'] and server['testsRun'] >= 13 and not server['failures']
+            and not server['errors'] and not server.get('skipped', 0), 'Mailbox tests did not succeed.')
     verify_icon_renders()
     for name in SCREENSHOTS:
         file = BUILD / (name + '.png')

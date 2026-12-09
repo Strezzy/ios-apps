@@ -90,7 +90,7 @@ struct FriendsView: View {
     private func review(_ value: String) {
         do {
             let card = try PeerCard.parseInvitation(value)
-            guard card.id != store.identity.id else { error = "That's your own invitation. Use Just me when sending a Pixel to yourself."; return }
+            guard card.id != store.identity.id else { error = "That's your own invitation. Open My chat to send a Pixel to yourself."; return }
             candidate = card; codesMatch = false
         } catch { self.error = error.localizedDescription }
     }

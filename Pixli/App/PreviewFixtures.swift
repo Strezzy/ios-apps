@@ -8,7 +8,10 @@ enum PreviewFixtures {
         let data = imageData()
         _ = try store.saveForSelf(data: data, kind: .photo, filename: "Test-Pixel.png", lifetime: .untilClosed)
         _ = try store.saveForSelf(data: data, kind: .photo, filename: "Test-Keep.png", lifetime: .permanent)
-        _ = try store.saveForSelf(data: data, kind: .photo, filename: "Test-Story.png", lifetime: .permanent, isStory: true)
+        for index in 1...3 {
+            _ = try store.saveForSelf(data: data, kind: .photo, filename: "Test-Story-\(index).png",
+                                     lifetime: .permanent, isStory: true)
+        }
     }
 
     static func imageData() -> Data {

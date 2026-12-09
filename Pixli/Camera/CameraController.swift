@@ -31,30 +31,42 @@ final class CameraController: ObservableObject {
     @Published private(set) var phase: CameraPhase = .idle
     @Published var error: String?
     @Published private(set) var isRecording = false
+    @Published private(set) var isRecordingRequested = false
+    @Published private(set) var isRecordingBusy = false
     @Published private(set) var isCapturing = false
     @Published private(set) var flashEnabled = false
     @Published private(set) var usingFrontCamera = false
     @Published private(set) var recordingSeconds: Double = 0
     @Published var captured: CapturedMedia?
 
+    static let maximumRecordingDuration = CameraCaptureLimits.maximumRecordingSeconds
     var session: AVCaptureSession { worker.session }
-    var isReady: Bool { phase == .ready }
+    var isReady: Bool { phase == .ready && activeDevice != nil }
 
     private let worker = CameraSessionWorker()
+    private let rotation = CameraRotationObserver()
+    private var activeDevice: AVCaptureDevice?
+    private var photoRequestID: UUID?
     private var desiredRunning = false
-    private var generation = UUID()
     private var permissionRequestRunning = false
-    private var recordingRequested = false
+    private var recordingRequest = CameraRecordingRequest()
+    private var recordingPermissionTask: Task<Void, Never>?
     private var recordingTimer: Timer?
     private var recordingStartedAt: Date?
 
     init() {
+        rotation.onCaptureAngle = { [weak worker] angle, deviceID in
+            worker?.setCaptureRotation(angle, deviceID: deviceID)
+        }
         worker.onEvent = { [weak self] event in
-            Task { @MainActor [weak self] in self?.receive(event) }
+            // Preserve the session queue's event order across camera switches
+            // and file-delegate completions.
+            DispatchQueue.main.async { [weak self] in self?.receive(event) }
         }
     }
 
     deinit {
+        recordingPermissionTask?.cancel()
         recordingTimer?.invalidate()
         worker.stop()
     }
@@ -100,50 +112,65 @@ final class CameraController: ObservableObject {
     /// `captured` item stays in memory for the composer until its owner releases it.
     func stop() {
         desiredRunning = false
-        generation = UUID()
         phase = .idle
+        photoRequestID = nil
         isCapturing = false
-        recordingRequested = false
-        finishRecordingState()
+        clearRecordingRequest()
         worker.stop()
     }
 
+    /// Touch cancellation discards an unfinished photo/movie while keeping the
+    /// preview alive. Navigation can use stop(), which also stops the session.
+    func cancelCapture() {
+        photoRequestID = nil
+        isCapturing = false
+        clearRecordingRequest()
+        worker.cancelCapture()
+    }
+
     func flip() {
-        guard isReady, !isCapturing, !isRecording, !recordingRequested else { return }
+        guard isReady, !isCapturing, !isRecordingBusy else { return }
         worker.flip()
     }
 
     func toggleFlash() {
-        guard !isRecording else { return }
+        guard !isRecordingBusy else { return }
         flashEnabled.toggle()
         worker.setFlash(flashEnabled)
     }
 
     func capturePhoto() {
-        guard isReady, !isRecording, !isCapturing, !recordingRequested else { return }
+        guard isReady, !isCapturing, !isRecordingBusy else { return }
         error = nil
+        let requestID = UUID()
+        photoRequestID = requestID
         isCapturing = true
-        worker.capturePhoto()
+        rotation.refresh()
+        worker.capturePhoto(requestID: requestID)
     }
 
     func startRecording() {
-        guard isReady, !isRecording, !isCapturing, !recordingRequested else { return }
-        recordingRequested = true
+        guard isReady, !isCapturing, let requestID = recordingRequest.begin() else { return }
+        updateRecordingFlags()
         error = nil
-        let expectedGeneration = generation
-        Task { [weak self] in
+        recordingPermissionTask = Task { [weak self] in
             let status = AVCaptureDevice.authorizationStatus(for: .audio)
             let allowed: Bool
             if status == .authorized { allowed = true }
             else if status == .notDetermined { allowed = await Self.requestMicrophone() }
             else { allowed = false }
-            guard let self, generation == expectedGeneration, desiredRunning, recordingRequested else { return }
+            guard !Task.isCancelled, let self, desiredRunning,
+                  recordingRequest.id == requestID, recordingRequest.isHeld else { return }
             guard allowed else {
-                recordingRequested = false
+                recordingRequest.finish(requestID)
+                updateRecordingFlags()
                 error = "Allow microphone access in Settings to record a video with sound."
                 return
             }
-            worker.startRecording()
+            guard recordingRequest.authorize(requestID) else { return }
+            updateRecordingFlags()
+            rotation.refresh()
+            worker.startRecording(requestID: requestID)
         }
     }
 
@@ -152,48 +179,88 @@ final class CameraController: ObservableObject {
     }
 
     func stopRecording() {
-        recordingRequested = false
-        worker.stopRecording()
+        recordingPermissionTask?.cancel()
+        recordingPermissionTask = nil
+        let requestID = recordingRequest.release()
+        updateRecordingFlags()
+        if let requestID { worker.stopRecording(requestID: requestID) }
     }
 
     func focus(at point: CGPoint) { worker.focus(at: point) }
+
+    func attachPreview(_ layer: AVCaptureVideoPreviewLayer, recreate: Bool = false) {
+        if layer.session !== session { layer.session = session }
+        rotation.attach(layer, recreate: recreate)
+    }
+
+    func detachPreview(_ layer: AVCaptureVideoPreviewLayer) { rotation.detach(layer) }
 
     private func receive(_ event: CameraSessionWorker.Event) {
         switch event {
         case .phase(let next):
             guard desiredRunning else { return }
             phase = next
-            if next == .interrupted || next == .unavailable { isCapturing = false }
-        case .cameraPosition(let isFront):
-            usingFrontCamera = isFront
-        case .recordingStarted:
-            guard desiredRunning else { worker.stop(); return }
+            if next == .ready { rotation.refresh() }
+            if next == .interrupted || next == .unavailable {
+                photoRequestID = nil
+                isCapturing = false
+                clearRecordingRequest()
+            }
+        case .cameraDevice(let device):
+            activeDevice = device
+            usingFrontCamera = device.position == .front
+            rotation.setDevice(device)
+        case .recordingStarted(let requestID):
+            guard desiredRunning, recordingRequest.canStart(requestID) else {
+                worker.stopRecording(requestID: requestID)
+                return
+            }
             isRecording = true
             recordingSeconds = 0
             recordingStartedAt = Date()
             recordingTimer?.invalidate()
-            recordingTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self, let start = recordingStartedAt else { return }
-                    recordingSeconds = min(15, Date().timeIntervalSince(start))
+                    recordingSeconds = min(CameraCaptureLimits.maximumRecordingSeconds, Date().timeIntervalSince(start))
                 }
             }
-        case .recordingStopped:
-            recordingRequested = false
-            finishRecordingState()
-        case .captured(let media):
-            isCapturing = false
-            recordingRequested = false
+            recordingTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        case .recordingFinished(let requestID, let media, let message):
+            guard recordingRequest.finish(requestID) else { return }
+            updateRecordingFlags()
             finishRecordingState()
             guard desiredRunning else { return }
-            captured = media
-        case .failure(let message):
+            if let media { captured = media }
+            if let message { error = message }
+        case .photoFinished(let requestID, let media, let message):
+            guard photoRequestID == requestID else { return }
+            photoRequestID = nil
             isCapturing = false
-            recordingRequested = false
-            finishRecordingState()
+            guard desiredRunning else { return }
+            if let media { captured = media }
+            if let message { error = message }
+        case .failure(let message):
+            photoRequestID = nil
+            isCapturing = false
+            clearRecordingRequest()
             guard desiredRunning else { return }
             error = message
         }
+    }
+
+    private func updateRecordingFlags() {
+        isRecordingRequested = recordingRequest.isHeld
+        isRecordingBusy = recordingRequest.isBusy
+    }
+
+    private func clearRecordingRequest() {
+        recordingPermissionTask?.cancel()
+        recordingPermissionTask = nil
+        recordingRequest.cancel()
+        updateRecordingFlags()
+        finishRecordingState()
     }
 
     private func finishRecordingState() {
@@ -210,16 +277,19 @@ struct CameraPreview: UIViewRepresentable {
 
     func makeUIView(context: Context) -> CameraPreviewSurface {
         let view = CameraPreviewSurface()
-        view.previewLayer.session = controller.session
+        view.onPreviewUpdate = { [weak controller] layer, recreate in controller?.attachPreview(layer, recreate: recreate) }
+        view.onPreviewDetached = { [weak controller] layer in controller?.detachPreview(layer) }
+        controller.attachPreview(view.previewLayer)
         view.onFocus = { [weak controller] point in controller?.focus(at: point) }
         return view
     }
 
     func updateUIView(_ uiView: CameraPreviewSurface, context: Context) {
-        if uiView.previewLayer.session !== controller.session {
-            uiView.previewLayer.session = controller.session
-        }
-        uiView.configureConnection(mirrored: controller.usingFrontCamera)
+        controller.attachPreview(uiView.previewLayer)
+    }
+
+    static func dismantleUIView(_ uiView: CameraPreviewSurface, coordinator: ()) {
+        uiView.detach()
     }
 }
 
@@ -227,30 +297,38 @@ final class CameraPreviewSurface: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
     var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
     var onFocus: ((CGPoint) -> Void)?
-    private var mirrored = false
+    var onPreviewUpdate: ((AVCaptureVideoPreviewLayer, Bool) -> Void)?
+    var onPreviewDetached: ((AVCaptureVideoPreviewLayer) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
+        clipsToBounds = true
         previewLayer.videoGravity = .resizeAspectFill
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(focus(_:))))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configureConnection(mirrored: Bool) {
-        self.mirrored = mirrored
-        guard let connection = previewLayer.connection else { return }
-        if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
-        if connection.isVideoMirroringSupported {
-            connection.automaticallyAdjustsVideoMirroring = false
-            connection.isVideoMirrored = mirrored
-        }
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // The angle depends on the layer's real window hierarchy; recreate the
+        // coordinator after the view is attached, rather than trusting its
+        // initial value from makeUIView before it had a window.
+        onPreviewUpdate?(previewLayer, true)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        configureConnection(mirrored: mirrored)
+        onPreviewUpdate?(previewLayer, false)
+    }
+
+    func detach() {
+        onPreviewDetached?(previewLayer)
+        onPreviewUpdate = nil
+        onPreviewDetached = nil
+        onFocus = nil
+        previewLayer.session = nil
     }
 
     @objc private func focus(_ gesture: UITapGestureRecognizer) {

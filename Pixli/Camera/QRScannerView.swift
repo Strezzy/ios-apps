@@ -14,7 +14,7 @@ struct QRScannerView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            QRPreview(session: scanner.session).ignoresSafeArea()
+            QRPreview(session: scanner.session, device: scanner.activeDevice).ignoresSafeArea()
             VStack(spacing: 24) {
                 HStack {
                     Button(action: onCancel) {
@@ -70,6 +70,7 @@ private final class QRScannerController: ObservableObject {
     @Published var error: String?
     @Published var permissionDenied = false
     @Published private(set) var isReady = false
+    @Published private(set) var activeDevice: AVCaptureDevice?
     var session: AVCaptureSession { worker.session }
     private let worker = QRSessionWorker()
     private var desiredRunning = false
@@ -86,8 +87,11 @@ private final class QRScannerController: ObservableObject {
         worker.onError = { [weak self] message in
             Task { @MainActor [weak self] in self?.error = message }
         }
-        worker.onReady = { [weak self] in
-            Task { @MainActor [weak self] in self?.isReady = true }
+        worker.onReady = { [weak self] device in
+            Task { @MainActor [weak self] in
+                self?.activeDevice = device
+                self?.isReady = true
+            }
         }
     }
 
@@ -123,11 +127,12 @@ private final class QRSessionWorker: NSObject, AVCaptureMetadataOutputObjectsDel
     let session = AVCaptureSession()
     var onCode: ((String) -> Void)?
     var onError: ((String) -> Void)?
-    var onReady: (() -> Void)?
+    var onReady: ((AVCaptureDevice) -> Void)?
     private let queue = DispatchQueue(label: "app.pixli.qr", qos: .userInitiated)
     private var configured = false
     private var foundCode = false
     private var desiredRunning = false
+    private var videoDevice: AVCaptureDevice?
 
     func start() {
         queue.async { [self] in
@@ -137,7 +142,7 @@ private final class QRSessionWorker: NSObject, AVCaptureMetadataOutputObjectsDel
                 guard !foundCode else { return }
                 if !session.isRunning { session.startRunning() }
                 if !session.isRunning { onError?("The camera is unavailable. Try entering their code instead.") }
-                else { onReady?() }
+                else if let videoDevice { onReady?(videoDevice) }
             } catch { onError?("The camera is unavailable. Try entering their code instead.") }
         }
     }
@@ -166,6 +171,7 @@ private final class QRSessionWorker: NSObject, AVCaptureMetadataOutputObjectsDel
         if session.canSetSessionPreset(.high) { session.sessionPreset = .high }
         guard session.canAddInput(input) else { throw ScannerError.unavailable }
         session.addInput(input)
+        videoDevice = device
         guard session.canAddOutput(output) else { throw ScannerError.unavailable }
         session.addOutput(output)
         output.setMetadataObjectsDelegate(self, queue: queue)
@@ -190,13 +196,28 @@ private final class QRSessionWorker: NSObject, AVCaptureMetadataOutputObjectsDel
 
 private struct QRPreview: UIViewRepresentable {
     let session: AVCaptureSession
+    let device: AVCaptureDevice?
+
+    func makeCoordinator() -> CameraRotationObserver { CameraRotationObserver() }
+
     func makeUIView(context: Context) -> CameraPreviewSurface {
         let view = CameraPreviewSurface()
+        let rotation = context.coordinator
+        view.onPreviewUpdate = { [weak rotation] layer, recreate in rotation?.attach(layer, recreate: recreate) }
+        view.onPreviewDetached = { [weak rotation] layer in rotation?.detach(layer) }
         view.previewLayer.session = session
+        if let device { rotation.setDevice(device) }
+        rotation.attach(view.previewLayer)
         view.isUserInteractionEnabled = false
         return view
     }
     func updateUIView(_ uiView: CameraPreviewSurface, context: Context) {
-        uiView.configureConnection(mirrored: false)
+        if uiView.previewLayer.session !== session { uiView.previewLayer.session = session }
+        if let device { context.coordinator.setDevice(device) }
+        context.coordinator.attach(uiView.previewLayer)
+    }
+
+    static func dismantleUIView(_ uiView: CameraPreviewSurface, coordinator: CameraRotationObserver) {
+        uiView.detach()
     }
 }

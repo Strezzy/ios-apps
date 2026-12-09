@@ -53,12 +53,20 @@ struct MediaSurface: View {
     let filename: String
     var playing = true
     var protectedPhoto = false
+    var looping = true
     var onReady: () -> Void = { }
+    var onPlaybackDuration: (TimeInterval) -> Void = { _ in }
+    var onPlaybackEnded: () -> Void = { }
+    var onFailure: (String) -> Void = { _ in }
+    var filling = false
     @State private var player: AVPlayer?
     @State private var memoryVideo: MemoryVideoAsset?
     @State private var playbackError: String?
     @State private var looper: AVPlayerLooper?
     @State private var image: UIImage?
+    @State private var endObserver: NSObjectProtocol?
+    @State private var itemObservation: NSKeyValueObservation?
+    @State private var loading = true
 
     var body: some View {
         Group {
@@ -66,11 +74,12 @@ struct MediaSurface: View {
                 if protectedPhoto {
                     ProtectedPhotoSurface(image: image).onAppear(perform: onReady)
                 } else {
-                    Image(uiImage: image).resizable().scaledToFit().onAppear(perform: onReady)
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: filling ? .fill : .fit)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity).clipped().onAppear(perform: onReady)
                 }
             } else if kind == .video {
                 if let player {
-                    PlayerSurface(player: player, onReady: onReady)
+                    PlayerSurface(player: player, filling: filling, onReady: onReady)
                 } else if let playbackError {
                     ContentUnavailableView("Video couldn't open", systemImage: "play.slash", description: Text(playbackError))
                 } else { ProgressView().tint(.white) }
@@ -78,28 +87,60 @@ struct MediaSurface: View {
                 Text(String(data: data, encoding: .utf8) ?? "")
                     .font(.system(size: 28, weight: .medium, design: .rounded))
                     .foregroundStyle(.white).padding(30).onAppear(perform: onReady)
+            } else if loading {
+                ProgressView().tint(.white)
             } else {
                 ContentUnavailableView("Couldn't display this Pixel", systemImage: "photo.badge.exclamationmark")
             }
         }
         .task {
-            if kind == .photo { image = PixelImage.preview(data); return }
+            if kind == .photo {
+                image = PixelImage.preview(data); loading = false
+                if image == nil { onFailure("This photo could not be decoded.") }
+                return
+            }
             guard kind == .video, player == nil else { return }
             let memory = MemoryVideoAsset(data: data, filename: filename)
             memoryVideo = memory
             do {
                 guard try await memory.asset.load(.isPlayable) else { throw CocoaError(.fileReadCorruptFile) }
                 guard !Task.isCancelled else { return }
+                if let duration = try? await memory.asset.load(.duration) {
+                    let seconds = CMTimeGetSeconds(duration)
+                    if seconds.isFinite && seconds > 0 { onPlaybackDuration(seconds) }
+                }
+                guard !Task.isCancelled else { return }
                 let item = AVPlayerItem(asset: memory.asset)
-                let queue = AVQueuePlayer()
-                looper = AVPlayerLooper(player: queue, templateItem: item)
-                player = queue
-                if playing { queue.play() }
-            } catch { playbackError = error.localizedDescription }
+                let playback: AVPlayer
+                if looping {
+                    let queue = AVQueuePlayer()
+                    looper = AVPlayerLooper(player: queue, templateItem: item)
+                    playback = queue
+                } else {
+                    playback = AVPlayer(playerItem: item)
+                    endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime,
+                        object: item, queue: .main) { _ in onPlaybackEnded() }
+                }
+                itemObservation = item.observe(\.status, options: [.initial, .new]) { item, _ in
+                    if item.status == .failed {
+                        let message = item.error?.localizedDescription ?? "This video could not be played."
+                        DispatchQueue.main.async { onFailure(message) }
+                    }
+                }
+                player = playback; loading = false
+                if playing { playback.play() }
+            } catch {
+                guard !Task.isCancelled else { return }
+                playbackError = error.localizedDescription; loading = false
+                onFailure(error.localizedDescription)
+            }
         }
         .onChange(of: playing) { _, value in if value { player?.play() } else { player?.pause() } }
         .onDisappear {
+            if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+            endObserver = nil; itemObservation?.invalidate(); itemObservation = nil
             player?.pause(); looper?.disableLooping(); looper = nil; player = nil
+            memoryVideo?.asset.cancelLoading()
             memoryVideo = nil; image = nil
         }
     }
@@ -107,9 +148,10 @@ struct MediaSurface: View {
 
 private struct PlayerSurface: UIViewRepresentable {
     let player: AVPlayer
+    let filling: Bool
     let onReady: () -> Void
     func makeUIView(context: Context) -> PlayerLayerView {
-        let view = PlayerLayerView(); view.playerLayer.videoGravity = .resizeAspect
+        let view = PlayerLayerView(); view.playerLayer.videoGravity = filling ? .resizeAspectFill : .resizeAspect
         view.readiness = view.playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { layer, _ in
             if layer.isReadyForDisplay { DispatchQueue.main.async { onReady() } }
         }

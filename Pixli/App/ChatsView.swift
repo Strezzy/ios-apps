@@ -3,155 +3,129 @@ import SwiftUI
 struct ChatsView: View {
     @EnvironmentObject private var store: PixelStore
     @EnvironmentObject private var messenger: Messenger
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onOpen: (StoredPixel) -> Void
     let onFriends: () -> Void
+    var onCamera: (String?) -> Void = { _ in }
+    var onConversationChanged: (Bool) -> Void = { _ in }
     @State private var query = ""
-    @State private var activeFriend: Friend?
-    private var pixels: [StoredPixel] {
-        store.pixels.filter { !$0.isStory && (query.isEmpty || $0.senderName.localizedCaseInsensitiveContains(query)) }
-            .sorted { $0.createdAt > $1.createdAt }
+    @State private var activeThreadID: String?
+    @State private var drafts: [String: String] = [:]
+    @FocusState private var searchFocused: Bool
+
+    private var threads: [ChatThreadSummary] {
+        ChatThreads.summaries(identity: store.identity, friends: store.friends, pixels: store.pixels, query: query)
     }
+    private var activeThread: ChatThreadSummary? {
+        guard let activeThreadID else { return nil }
+        return ChatThreads.summaries(identity: store.identity, friends: store.friends, pixels: store.pixels)
+            .first { $0.id == activeThreadID }
+    }
+
     var body: some View {
+        ZStack {
+            if let thread = activeThread {
+                ChatConversationView(thread: thread, draft: draft(for: thread.id),
+                    onBack: closeConversation, onOpen: onOpen,
+                    onCamera: { onCamera(thread.id) })
+                    .id(thread.id)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else {
+                inbox.transition(.opacity)
+            }
+        }
+        .accessibilityIdentifier("pixli.chats.page")
+        .onAppear { onConversationChanged(activeThread != nil) }
+        .onDisappear { onConversationChanged(false) }
+        .onChange(of: activeThreadID) { _, _ in onConversationChanged(activeThread != nil) }
+        .onChange(of: store.friends.map(\.id)) { _, ids in
+            drafts = drafts.filter { $0.key == ChatThreadSummary.selfID || ids.contains($0.key) }
+            if let id = activeThreadID, id != ChatThreadSummary.selfID, !ids.contains(id) { closeConversation() }
+        }
+    }
+
+    private var inbox: some View {
         VStack(spacing: 0) {
             PixliHeader(title: "Chats") {
                 GlassIconButton(symbol: "square.and.pencil", label: "New chat", action: onFriends)
             }
-            if !pixels.isEmpty || !store.friends.isEmpty {
+            if !store.friends.isEmpty {
                 HStack(spacing: 9) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Find a friend", text: $query).font(.subheadline).autocorrectionDisabled()
+                    TextField("Find a chat", text: $query).font(.subheadline).autocorrectionDisabled()
+                        .focused($searchFocused).submitLabel(.search)
                 }.padding(.horizontal, 16).padding(.vertical, 12).pixliGlass(in: Capsule())
                     .padding(.horizontal, 22).padding(.bottom, 14)
             }
-            if pixels.isEmpty && store.friends.isEmpty {
-                Spacer()
-                PixliEmptyState(symbol: "bubble.left.and.bubble.right", title: "No Pixels yet", detail: "Add a friend or send a Pixel to Just me to try it out.")
-                Button("Add a friend", action: onFriends).buttonStyle(.glassProminent).padding(.top, 25)
-                Spacer(); Spacer()
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        if !store.friends.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 21) {
-                                    ForEach(store.friends.filter { query.isEmpty || $0.card.displayName.localizedCaseInsensitiveContains(query) }) { friend in
-                                        Button { activeFriend = friend } label: {
-                                            VStack(spacing: 7) {
-                                                PixliAvatar(name: friend.card.displayName)
-                                                    .overlay(alignment: .bottomTrailing) {
-                                                        if messenger.connectedIDs.contains(friend.id) {
-                                                            Circle().fill(.green).frame(width: 10, height: 10).overlay(Circle().stroke(.background, lineWidth: 2))
-                                                        }
-                                                    }
-                                                Text(friend.card.displayName).font(.caption).lineLimit(1).frame(width: 65)
-                                            }
-                                        }.buttonStyle(.plain)
-                                    }
-                                }.padding(.horizontal, 24).padding(.vertical, 12)
-                            }
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(threads) { thread in
+                        Button { openConversation(thread.id) } label: {
+                            ChatThreadRow(thread: thread, connected: messenger.connectedIDs.contains(thread.id))
                         }
-                        ForEach(pixels) { pixel in
-                            Button { if canOpen(pixel) { onOpen(pixel) } } label: { PixelRow(pixel: pixel) }
-                                .buttonStyle(.plain).disabled(!canOpen(pixel))
-                                .accessibilityIdentifier("pixli.pixel.\(pixel.id.uuidString)")
-                            Divider().padding(.leading, 91).opacity(0.4)
-                        }
-                    }.padding(.bottom, 100)
-                }.scrollIndicators(.hidden)
-                    .refreshable { await messenger.refreshMailbox(); await messenger.retryQueued() }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("pixli.thread.\(thread.id)")
+                        Divider().padding(.leading, 91).padding(.trailing, 24).opacity(0.35)
+                    }
+                    if store.friends.isEmpty {
+                        Button(action: onFriends) {
+                            Label("Add a friend", systemImage: "person.badge.plus")
+                                .font(.subheadline.weight(.medium)).padding(.horizontal, 18).padding(.vertical, 10)
+                        }.buttonStyle(.glass).padding(.top, 26)
+                    } else if threads.count == 1 && !query.isEmpty {
+                        Text("No matching friends").font(.subheadline).foregroundStyle(.secondary).padding(.top, 26)
+                    }
+                }.padding(.bottom, 20)
             }
-        }.accessibilityIdentifier("pixli.chats.page")
-            .sheet(item: $activeFriend) { friend in ConversationView(friend: friend, onOpen: onOpen) }
-    }
-    private func canOpen(_ pixel: StoredPixel) -> Bool { !pixel.outgoing && pixel.state == .available }
-}
-
-struct PixelRow: View {
-    @EnvironmentObject private var store: PixelStore
-    let pixel: StoredPixel
-    private var opened: Bool { pixel.state == .opened }
-    private var stateText: String {
-        switch pixel.state {
-        case .available: return pixel.lifetime.isPermanent ? "Saved Pixel" : "New Pixel · tap to view"
-        case .viewing: return "Opened"
-        case .opened: return "Opened · gone"
-        case .queued: return "Waiting to deliver"
-        case .delivered: return "Delivered"
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .refreshable { await messenger.refreshMailbox(); await messenger.retryQueued() }
         }
     }
+
+    private func draft(for id: String) -> Binding<String> {
+        Binding(get: { drafts[id] ?? "" }, set: { drafts[id] = $0 })
+    }
+    private func openConversation(_ id: String) {
+        searchFocused = false
+        PixliTheme.haptic()
+        withAnimation(reduceMotion ? .linear(duration: 0.1) : .spring(response: 0.36, dampingFraction: 0.9)) { activeThreadID = id }
+    }
+    private func closeConversation() {
+        withAnimation(reduceMotion ? .linear(duration: 0.1) : .spring(response: 0.36, dampingFraction: 0.9)) { activeThreadID = nil }
+    }
+}
+
+private struct ChatThreadRow: View {
+    let thread: ChatThreadSummary
+    let connected: Bool
     var body: some View {
         HStack(spacing: 15) {
-            PixliAvatar(name: pixel.senderName, size: 51)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(pixel.outgoing ? "To \(store.friends.first(where: { $0.id == pixel.recipientID })?.card.displayName ?? "friend")" : pixel.senderName)
-                        .font(.system(size: 16, weight: opened ? .medium : .semibold))
-                    Spacer()
-                    Text(pixel.createdAt, style: .time).font(.caption2).foregroundStyle(.tertiary)
-                }
-                HStack(spacing: 7) {
-                    Image(systemName: opened ? "square" : (pixel.kind == .video ? "play.rectangle.fill" : (pixel.kind == .text ? "bubble.left.fill" : "square.fill")))
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(opened ? .secondary : PixliTheme.cyan)
-                    Text(stateText).font(.caption).foregroundStyle(opened ? .secondary : PixliTheme.cyan)
-                    if pixel.lifetime == .untilClosed { Text("∞").font(.caption).foregroundStyle(.secondary) }
-                }
-            }
-        }.padding(.horizontal, 24).padding(.vertical, 17).contentShape(Rectangle())
-    }
-}
-
-struct ConversationView: View {
-    @EnvironmentObject private var store: PixelStore
-    @EnvironmentObject private var messenger: Messenger
-    @Environment(\.dismiss) private var dismiss
-    let friend: Friend
-    let onOpen: (StoredPixel) -> Void
-    @State private var text = ""
-    @State private var sending = false
-    @State private var error: String?
-    private var pixels: [StoredPixel] {
-        store.pixels.filter { !$0.isStory && ($0.senderID == friend.id || $0.recipientID == friend.id) }.sorted { $0.createdAt < $1.createdAt }
-    }
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                PixliBackground()
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(pixels) { pixel in
-                            Button {
-                                dismiss()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onOpen(pixel) }
-                            } label: { PixelRow(pixel: pixel) }.buttonStyle(.plain)
-                                .disabled(pixel.outgoing || pixel.state != .available)
-                        }
+            PixliAvatar(name: thread.title, size: 52, isSelf: thread.isSelf)
+                .overlay(alignment: .bottomTrailing) {
+                    if connected && !thread.isSelf {
+                        Circle().fill(.green).frame(width: 10, height: 10)
+                            .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2))
                     }
                 }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(thread.title).font(.system(size: 16, weight: .semibold))
+                    if thread.isSelf { Text("You").font(.caption).foregroundStyle(.secondary) }
+                    Spacer(minLength: 8)
+                    if let latest = thread.latest {
+                        Text(latest.createdAt, style: .time).font(.caption2).foregroundStyle(.tertiary)
+                    }
+                }
+                HStack(spacing: 5) {
+                    Text(thread.latest.map { ChatThreads.preview($0, isSelf: thread.isSelf) } ?? (thread.isSelf ? "Photos, videos and messages to yourself" : "Send a Pixel"))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
+                }
             }
-            .navigationTitle(friend.card.displayName).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
-            .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 12) {
-                    TextField("Send a Pixel", text: $text, axis: .vertical).lineLimit(1...4)
-                        .padding(.horizontal, 18).padding(.vertical, 14).pixliGlass(in: RoundedRectangle(cornerRadius: 24))
-                    GlassIconButton(symbol: "arrow.up", label: "Send text Pixel", tint: PixliTheme.cyan) { sendText() }
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
-                }.padding(16)
-            }
-            .alert("Couldn't send", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-                Button("OK") { error = nil }
-            } message: { Text(error ?? "") }
         }
-    }
-    private func sendText() {
-        let content = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !content.isEmpty else { return }; sending = true
-        Task { @MainActor in
-            defer { sending = false }
-            do {
-                let payload = try store.compose(data: Data(content.utf8), kind: .text, filename: "Pixel.txt", lifetime: .untilClosed, isStory: false, recipientID: friend.id)
-                text = ""; await messenger.send(payload, to: friend.card)
-            } catch { self.error = error.localizedDescription }
-        }
+        .padding(.horizontal, 24).padding(.vertical, 18).contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }

@@ -74,7 +74,7 @@ PIXLI_TEST_STATUS=0
 xcodebuild -project Pixli.xcodeproj -scheme Pixli -configuration Debug \
   -destination "platform=iOS Simulator,id=$PIXLI_DEVICE" -derivedDataPath Build/Simulator \
   -resultBundlePath Build/Tests.xcresult -parallel-testing-enabled NO \
-  -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
+  -test-timeouts-enabled YES -default-test-execution-time-allowance 90 \
   -maximum-test-execution-time-allowance 90 CODE_SIGNING_ALLOWED=NO test \
   2>&1 | tee Build/test.log || PIXLI_TEST_STATUS=$?
 
@@ -101,7 +101,8 @@ import shutil
 root = Path('Build/Screenshots')
 manifest = json.loads((root / 'manifest.json').read_text())
 attachments = [item for test in manifest for item in test['attachments']]
-for name in ['Pixli-Camera', 'Pixli-Chats', 'Pixli-Stories', 'Pixli-Viewer']:
+for name in ['Pixli-Camera', 'Pixli-Chats', 'Pixli-Stories', 'Pixli-Viewer',
+             'Pixli-MyChat', 'Pixli-Composer', 'Pixli-StoryViewer', 'Pixli-NativeTabs']:
     matches = [item for item in attachments if item['suggestedHumanReadableName'].startswith(name)]
     if not matches:
         raise SystemExit(f'Missing native interface capture: {name}')

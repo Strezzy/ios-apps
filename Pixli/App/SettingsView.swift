@@ -45,7 +45,7 @@ struct SettingsView: View {
                 }
                 Section {
                     NavigationLink("How privacy works") { PrivacyDetailsView() }
-                    LabeledContent("Version", value: "0.1.0 · First build")
+                    LabeledContent("Version", value: versionLabel)
                     Link("Source & testing notes", destination: URL(string: "https://github.com/Strezzy/ios-apps/tree/main/Pixli")!)
                 }
             }
@@ -57,6 +57,11 @@ struct SettingsView: View {
                 Button("OK") { error = nil }
             } message: { Text(error ?? "") }
         }
+    }
+    private var versionLabel: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+        return "\(version) · Build \(build)"
     }
     private func saveName() {
         guard name != store.identity.displayName else { return }
@@ -127,8 +132,8 @@ private struct PrivacyDetailsView: View {
                 Text("Photos, videos and text are encrypted on your phone and encrypted for the recipient before transmission. Friends verify their device keys when exchanging invitations.")
                 Text("Disappearing Pixels are consumed before viewing begins. Closing, timing out or leaving the app ends the view and removes the local file and its encryption key. Permanent Pixels can be reopened and downloaded. Stories expire after 24 hours.")
             }
-            Section("What the first build does") {
-                Text("Nearby transfer works while both apps are open. A self-hosted HTTPS mailbox can hold encrypted packets for offline delivery; this first build retrieves them in the foreground. There is no public Pixli service or push notification service yet.")
+            Section("What this preview does") {
+                Text("Nearby transfer works while both apps are open. A self-hosted HTTPS mailbox can hold encrypted packets for offline delivery; this preview retrieves them in the foreground. There is no public Pixli service or push notification service yet.")
                 Text("No ads, recommendation feed, analytics SDK or contact-book upload is included.")
             }
             Section("Limits") {

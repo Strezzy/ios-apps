@@ -8,6 +8,7 @@ struct PixelViewer: View {
     @Environment(\.isSceneCaptured) private var isCaptured
     @AppStorage("pixli.experimentalCaptureShield") private var captureShield = false
     let pixel: StoredPixel
+    var onClose: (() -> Void)? = nil
     @State private var payload: PixelPayload?
     @State private var deadline: Date?
     @State private var expirationTask: Task<Void, Never>?
@@ -110,7 +111,10 @@ struct PixelViewer: View {
             close()
         }
     }
-    private func close() { finish(); dismiss() }
+    private func close() {
+        finish()
+        if let onClose { onClose() } else { dismiss() }
+    }
     private func finish() {
         guard !finished else { return }; finished = true
         expirationTask?.cancel(); expirationTask = nil
